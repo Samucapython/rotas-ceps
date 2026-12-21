@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Consultor de Rotas Shopee v6 - Regra Fixa Grande SP, Alertas & Print</title>
+<title>Consultor de Rotas Shopee v7 - Regra Fixa Grande SP, Alertas & Print</title>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <style>
   :root {
@@ -40,6 +40,7 @@
   .btn-primary:hover { background: var(--primary-dark); }
   .btn-secondary { background: #eef2ff; color: var(--info); white-space: nowrap; font-size: 0.82rem; padding: 8px 11px; }
   .btn-ghost { background: #f3f4f6; color: #4b5563; font-size: 0.76rem; padding: 5px 9px; }
+  .btn-paste-replace { background: #fff1ee; color: var(--primary-dark); border: 1px solid #fed7aa; font-size: 0.76rem; padding: 5px 9px; }
   .btn-alert-toggle { background: var(--danger-bg); color: var(--danger); border: 1px solid var(--danger-border); width: 100%; justify-content: space-between; font-size: 0.84rem; padding: 10px 12px; }
   .btn-whatsapp { background: #25d366; color: #052e16; width: 100%; margin-bottom: 12px; font-weight: 800; padding: 12px; box-shadow: 0 3px 10px rgba(37,211,102,0.25); }
   .btn-whatsapp.copied { background: #128c7e; color: #fff; }
@@ -171,7 +172,8 @@
 <div class="card">
   <div class="label">
     <span>📸 Importar Print ou Colar Lista</span>
-    <div>
+    <div style="display:flex; gap:5px; flex-wrap:wrap;">
+      <button class="btn btn-paste-replace" onclick="pasteAndAnalyze()">📋 Colar Nova Lista</button>
       <button class="btn btn-ghost" onclick="loadExample()">Exemplo</button>
       <button class="btn btn-ghost" onclick="clearList()">Limpar</button>
     </div>
@@ -188,7 +190,7 @@
     </div>
   </div>
 
-  <textarea id="cepList" placeholder="Os CEPs lidos do print aparecem aqui, ou você pode colar direto o texto do WhatsApp/Shopee..."></textarea>
+  <textarea id="cepList" placeholder="Toque aqui e cole a lista de CEPs (substitui a lista anterior automaticamente)..."></textarea>
 
   <div class="gsp-rule-bar">
     <label for="gspFixedRule">
@@ -260,7 +262,7 @@
 </div>
 
 <div class="footer-note">
-  Regra fixa Grande SP ativa: prefixos 10000–99999 são normalizados para 01xxx–09xxx.<br>
+  Campo de CEPs inicia vazio e substitui automaticamente ao colar uma nova lista.<br>
   Dados via BrasilAPI / ViaCEP • Distância real por ruas via OSRM.
 </div>
 
@@ -271,7 +273,8 @@ const DEFAULT_RISKS = "05542, 05577, Jardim Olympia, Promorar";
 
 let hubCoords = null;
 let lastWhatsAppSummary = "";
-const cepCache = JSON.parse(localStorage.getItem("shopee_cep_cache_v6") || "{}");
+let hasAnalyzedCurrentInput = false;
+const cepCache = JSON.parse(localStorage.getItem("shopee_cep_cache_v7") || "{}");
 
 window.addEventListener("DOMContentLoaded", () => {
   const savedHub = localStorage.getItem("shopee_hub_input");
@@ -293,8 +296,41 @@ window.addEventListener("DOMContentLoaded", () => {
   document.getElementById("riskListInput").value = savedRisks !== null ? savedRisks : DEFAULT_RISKS;
   updateRiskBadge();
 
-  document.getElementById("cepList").value = EXAMPLE_LIST;
+  // Inicia o campo vazio para colar direto sem precisar clicar em Limpar
+  const cepArea = document.getElementById("cepList");
+  cepArea.value = "";
+
+  // Se já existe uma consulta analisada na tela e o usuário colar novo texto no campo, substitui a lista antiga em vez de somar
+  cepArea.addEventListener("paste", (e) => {
+    const pastedText = e.clipboardData?.getData("text");
+    if (pastedText && hasAnalyzedCurrentInput) {
+      e.preventDefault();
+      cepArea.value = pastedText.trim();
+      hasAnalyzedCurrentInput = false;
+      document.getElementById("ocrPreviewWrap").style.display = "none";
+    }
+  });
 });
+
+async function pasteAndAnalyze() {
+  try {
+    const text = await navigator.clipboard.readText();
+    if (!text || !text.trim()) {
+      alert("A área de transferência está vazia. Copie a lista de CEPs primeiro.");
+      return;
+    }
+    const cepArea = document.getElementById("cepList");
+    cepArea.value = text.trim();
+    document.getElementById("ocrPreviewWrap").style.display = "none";
+    hasAnalyzedCurrentInput = false;
+    await analyzeRoute();
+  } catch (e) {
+    const cepArea = document.getElementById("cepList");
+    cepArea.value = "";
+    cepArea.focus();
+    alert("Toque e segure na caixa de texto acima para escolher 'Colar'.");
+  }
+}
 
 function saveGspRulePref() {
   const checked = document.getElementById("gspFixedRule").checked;
@@ -383,16 +419,6 @@ function estimateStopsRange(pkgs) {
   };
 }
 
-/**
- * Normaliza tokens de CEP com ou sem zero inicial, incluindo a Regra Fixa da Grande SP (01xxx–09xxx):
- * 1. 4 dígitos (ex: 5546 -> 05546)
- * 2. 7 dígitos (ex: 6753010 -> 06753)
- * 3. 5+ dígitos sem zero inicial:
- *    - Se a Regra Fixa Grande SP estiver ativa (padrão) e o primeiro dígito for 1..9,
- *      converte para "0" + 4 primeiros dígitos (ex: 67530 -> 06753, 55440 -> 05544),
- *      mesmo que não haja nenhum prefixo com zero na mesma lista.
- *    - Caso a regra fixa seja desmarcada, corrige apenas se houver par com zero na mesma lista.
- */
 function parseAndFixCepTokens(rawText) {
   const useGspFixedRule = document.getElementById("gspFixedRule").checked;
   const cleanedText = rawText.replace(/(\d{4,5})\s*-\s*(\d{3})/g, "$1$2");
@@ -521,12 +547,16 @@ function setHubStatus(msg, type = "") {
 function loadExample() {
   document.getElementById("cepList").value = EXAMPLE_LIST;
   document.getElementById("ocrPreviewWrap").style.display = "none";
+  hasAnalyzedCurrentInput = false;
 }
 
 function clearList() {
-  document.getElementById("cepList").value = "";
+  const cepArea = document.getElementById("cepList");
+  cepArea.value = "";
   document.getElementById("ocrPreviewWrap").style.display = "none";
   document.getElementById("summarySection").style.display = "none";
+  hasAnalyzedCurrentInput = false;
+  cepArea.focus();
 }
 
 function useGPS() {
@@ -698,7 +728,7 @@ async function lookupPrefix5(prefix5) {
   }
 
   cepCache[prefix5] = found;
-  localStorage.setItem("shopee_cep_cache_v6", JSON.stringify(cepCache));
+  localStorage.setItem("shopee_cep_cache_v7", JSON.stringify(cepCache));
   return found;
 }
 
@@ -783,6 +813,7 @@ async function analyzeRoute() {
   }
 
   progWrap.style.display = "none";
+  hasAnalyzedCurrentInput = true;
   renderResults(results, validTotal, hub, autoFixes);
 }
 
