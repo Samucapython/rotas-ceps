@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Consultor de Rotas Shopee v4 - Alertas, Print & Paradas</title>
+<title>Consultor de Rotas Shopee v6 - Regra Fixa Grande SP, Alertas & Print</title>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <style>
   :root {
@@ -44,11 +44,20 @@
   .btn-whatsapp { background: #25d366; color: #052e16; width: 100%; margin-bottom: 12px; font-weight: 800; padding: 12px; box-shadow: 0 3px 10px rgba(37,211,102,0.25); }
   .btn-whatsapp.copied { background: #128c7e; color: #fff; }
 
+  /* Switch Regra Fixa Grande SP */
+  .gsp-rule-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 9px; padding: 8px 10px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; font-size: 0.78rem; color: #1e3a8a; }
+  .gsp-rule-bar label { display: flex; align-items: center; gap: 7px; font-weight: 700; cursor: pointer; }
+  .gsp-rule-bar input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--info); cursor: pointer; }
+
   /* Painel de Configuração de Áreas de Risco */
   .risk-config-panel { display: none; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--danger-border); }
   .risk-config-panel textarea { min-height: 62px; font-family: inherit; font-size: 0.84rem; border-color: var(--danger-border); }
   .risk-save-row { display: flex; justify-content: space-between; align-items: center; margin-top: 7px; gap: 8px; }
   .btn-save-risk { background: var(--danger); color: #fff; font-size: 0.8rem; padding: 7px 12px; }
+
+  /* Banner de Correção Automática */
+  .fix-banner { background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; font-size: 0.81rem; color: #1e3a8a; display: none; }
+  .fix-banner strong { color: #1d4ed8; }
 
   /* Banner de Alerta no Resultado */
   .risk-banner { background: var(--danger-bg); border: 2px solid #f87171; border-radius: 12px; padding: 13px; margin-bottom: 12px; color: #7f1d1d; display: none; }
@@ -127,7 +136,7 @@
 
 <header>
   <h1>📦 Consultor de Rotas Shopee</h1>
-  <p>Alerta de Áreas de Risco • Print OCR • Pacotes, Paradas & Distância</p>
+  <p>Regra Fixa Grande SP (01xxx–09xxx) • Print OCR • Alertas & Paradas</p>
 </header>
 
 <div class="card">
@@ -180,6 +189,15 @@
   </div>
 
   <textarea id="cepList" placeholder="Os CEPs lidos do print aparecem aqui, ou você pode colar direto o texto do WhatsApp/Shopee..."></textarea>
+
+  <div class="gsp-rule-bar">
+    <label for="gspFixedRule">
+      <input type="checkbox" id="gspFixedRule" checked onchange="saveGspRulePref()">
+      <span>🔧 Regra Fixa Grande SP (01xxx–09xxx)</span>
+    </label>
+    <span class="hint">Corrige 67530 → 06753 mesmo sozinho</span>
+  </div>
+
   <button class="btn btn-primary" onclick="analyzeRoute()">🔍 Analisar Rota, Riscos e Paradas</button>
 
   <div class="progress-wrap" id="progressWrap">
@@ -189,6 +207,8 @@
 </div>
 
 <div id="summarySection" style="display:none;">
+  <div class="fix-banner" id="fixBanner"></div>
+
   <div class="risk-banner" id="riskBanner">
     <div class="risk-banner-title">🚨 ALERTA: ÁREAS DE ATENÇÃO / RISCO DETECTADAS</div>
     <ul class="risk-banner-list" id="riskBannerList"></ul>
@@ -240,18 +260,18 @@
 </div>
 
 <div class="footer-note">
-  Pacotes = contagem exata da lista • Paradas = estimativa residencial/condomínios.<br>
-  Alertas combinam sua lista salva + palavras-chave de vielas/comunidades.
+  Regra fixa Grande SP ativa: prefixos 10000–99999 são normalizados para 01xxx–09xxx.<br>
+  Dados via BrasilAPI / ViaCEP • Distância real por ruas via OSRM.
 </div>
 
 <script>
-const EXAMPLE_LIST = "5546;05546;05546;05545;05545;05545;05545;05545;05545;05545;05545;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05551;05551;05551;05551;05551;05551;05551;05551;05551;05551;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577";
+const EXAMPLE_LIST = "05525;05525;05525;05525;05525;05525;67530;67530;67530;67530;67530;67530;67530;67530;67530;67530;67530;67530;67530;67530;67530;67530;67530;05525;67530;05525;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06753;05525;06753";
 
 const DEFAULT_RISKS = "05542, 05577, Jardim Olympia, Promorar";
 
 let hubCoords = null;
 let lastWhatsAppSummary = "";
-const cepCache = JSON.parse(localStorage.getItem("shopee_cep_cache_v4") || "{}");
+const cepCache = JSON.parse(localStorage.getItem("shopee_cep_cache_v6") || "{}");
 
 window.addEventListener("DOMContentLoaded", () => {
   const savedHub = localStorage.getItem("shopee_hub_input");
@@ -264,12 +284,22 @@ window.addEventListener("DOMContentLoaded", () => {
     }
   }
 
+  const savedGsp = localStorage.getItem("shopee_gsp_fixed_rule");
+  if (savedGsp !== null) {
+    document.getElementById("gspFixedRule").checked = savedGsp === "true";
+  }
+
   const savedRisks = localStorage.getItem("shopee_risk_list");
   document.getElementById("riskListInput").value = savedRisks !== null ? savedRisks : DEFAULT_RISKS;
   updateRiskBadge();
 
   document.getElementById("cepList").value = EXAMPLE_LIST;
 });
+
+function saveGspRulePref() {
+  const checked = document.getElementById("gspFixedRule").checked;
+  localStorage.setItem("shopee_gsp_fixed_rule", checked ? "true" : "false");
+}
 
 function toggleRiskPanel() {
   const panel = document.getElementById("riskConfigPanel");
@@ -319,7 +349,6 @@ function checkRiskStatus(prefix, info) {
   const bairroNorm = normalizeStr(info.bairro);
   const ruaNorm = normalizeStr(info.rua);
 
-  // 1. Checa na lista personalizada do motorista (prioridade máxima)
   for (const term of userTerms) {
     if (term === prefix) {
       return { level: "high", reason: `CEP ${prefix} na sua lista de alerta` };
@@ -332,7 +361,6 @@ function checkRiskStatus(prefix, info) {
     }
   }
 
-  // 2. Checa palavras-chave automáticas de acesso restrito / comunidade / viela
   const autoKeywords = ["viela", "comunidade", "favela", "beco", "escadaria", "pedestre", "promorar", "morro", "travessa"];
   for (const kw of autoKeywords) {
     if (bairroNorm.includes(kw) || ruaNorm.includes(kw)) {
@@ -353,6 +381,72 @@ function estimateStopsRange(pkgs) {
     max: maxStops,
     text: minStops === maxStops ? `~${minStops}` : `~${minStops} a ${maxStops}`
   };
+}
+
+/**
+ * Normaliza tokens de CEP com ou sem zero inicial, incluindo a Regra Fixa da Grande SP (01xxx–09xxx):
+ * 1. 4 dígitos (ex: 5546 -> 05546)
+ * 2. 7 dígitos (ex: 6753010 -> 06753)
+ * 3. 5+ dígitos sem zero inicial:
+ *    - Se a Regra Fixa Grande SP estiver ativa (padrão) e o primeiro dígito for 1..9,
+ *      converte para "0" + 4 primeiros dígitos (ex: 67530 -> 06753, 55440 -> 05544),
+ *      mesmo que não haja nenhum prefixo com zero na mesma lista.
+ *    - Caso a regra fixa seja desmarcada, corrige apenas se houver par com zero na mesma lista.
+ */
+function parseAndFixCepTokens(rawText) {
+  const useGspFixedRule = document.getElementById("gspFixedRule").checked;
+  const cleanedText = rawText.replace(/(\d{4,5})\s*-\s*(\d{3})/g, "$1$2");
+  const rawTokens = cleanedText.split(/[^0-9]+/).filter(Boolean);
+
+  const knownZeroPrefixes = new Set();
+  for (const t of rawTokens) {
+    if (t.length >= 5 && t.startsWith("0")) {
+      knownZeroPrefixes.add(t.slice(0, 5));
+    }
+  }
+
+  const counts = {};
+  const autoFixes = {};
+  let validTotal = 0;
+
+  for (const t of rawTokens) {
+    let p5 = null;
+    let fixedFrom = null;
+
+    if (t.length === 4) {
+      p5 = "0" + t;
+      fixedFrom = t;
+    } else if (t.length === 7) {
+      p5 = "0" + t.slice(0, 4);
+      fixedFrom = t;
+    } else if (t.length >= 5) {
+      if (!t.startsWith("0")) {
+        const candidateZero = "0" + t.slice(0, 4);
+        if (useGspFixedRule) {
+          p5 = candidateZero;
+          fixedFrom = t.slice(0, 5);
+        } else if (knownZeroPrefixes.has(candidateZero)) {
+          p5 = candidateZero;
+          fixedFrom = t.slice(0, 5);
+        } else {
+          p5 = t.slice(0, 5);
+        }
+      } else {
+        p5 = t.slice(0, 5);
+      }
+    }
+
+    if (p5) {
+      counts[p5] = (counts[p5] || 0) + 1;
+      validTotal++;
+      if (fixedFrom && fixedFrom !== p5) {
+        const key = `${fixedFrom} → ${p5}`;
+        autoFixes[key] = (autoFixes[key] || 0) + 1;
+      }
+    }
+  }
+
+  return { counts, validTotal, autoFixes };
 }
 
 window.addEventListener("paste", (e) => {
@@ -401,20 +495,16 @@ async function handleImageFile(file) {
     });
 
     const rawText = result.data.text || "";
-    const cleaned = rawText.replace(/(\d{5})\s*-\s*(\d{3})/g, "$1$2");
+    const cleaned = rawText.replace(/(\d{4,5})\s*-\s*(\d{3})/g, "$1$2");
     const matches = cleaned.match(/\b\d{4,8}\b/g) || [];
-    const prefixes = matches.map(m => {
-      if (m.length === 4) return "0" + m;
-      return m.slice(0, 5);
-    });
 
-    if (prefixes.length === 0) {
+    if (matches.length === 0) {
       progWrap.style.display = "none";
       alert("Não encontrei números de CEP legíveis nesse print. Tente recortar mais perto da lista de CEPs.");
       return;
     }
 
-    document.getElementById("cepList").value = prefixes.join(";");
+    document.getElementById("cepList").value = matches.join(";");
     await analyzeRoute();
   } catch (err) {
     progWrap.style.display = "none";
@@ -608,7 +698,7 @@ async function lookupPrefix5(prefix5) {
   }
 
   cepCache[prefix5] = found;
-  localStorage.setItem("shopee_cep_cache_v4", JSON.stringify(cepCache));
+  localStorage.setItem("shopee_cep_cache_v6", JSON.stringify(cepCache));
   return found;
 }
 
@@ -647,23 +737,7 @@ async function analyzeRoute() {
   updateRiskBadge();
 
   const text = document.getElementById("cepList").value;
-  const normalizedText = text.replace(/(\d{4,5})\s*-\s*(\d{3})/g, "$1$2");
-  const tokens = normalizedText.split(/[^0-9]+/).filter(Boolean);
-
-  const counts = {};
-  let validTotal = 0;
-
-  for (const t of tokens) {
-    if (t.length === 4) {
-      const p5 = "0" + t;
-      counts[p5] = (counts[p5] || 0) + 1;
-      validTotal++;
-    } else if (t.length >= 5) {
-      const p5 = t.slice(0, 5);
-      counts[p5] = (counts[p5] || 0) + 1;
-      validTotal++;
-    }
-  }
+  const { counts, validTotal, autoFixes } = parseAndFixCepTokens(text);
 
   const prefixes = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
 
@@ -709,15 +783,26 @@ async function analyzeRoute() {
   }
 
   progWrap.style.display = "none";
-  renderResults(results, validTotal, hub);
+  renderResults(results, validTotal, hub, autoFixes);
 }
 
-function renderResults(results, validTotal, hub) {
+function renderResults(results, validTotal, hub, autoFixes) {
   document.getElementById("summarySection").style.display = "block";
   document.getElementById("totalPkgs").textContent = validTotal;
 
   const totalStopsEst = estimateStopsRange(validTotal);
   document.getElementById("estStops").textContent = totalStopsEst.text;
+
+  // Banner de Correção Automática de Zeros
+  const fixBanner = document.getElementById("fixBanner");
+  const fixEntries = Object.entries(autoFixes || {});
+  if (fixEntries.length > 0) {
+    const details = fixEntries.map(([label, qty]) => `<strong>${label}</strong> (${qty}x)`).join(", ");
+    fixBanner.innerHTML = `🔧 <strong>Correção automática de CEP sem zero:</strong> ${details}`;
+    fixBanner.style.display = "block";
+  } else {
+    fixBanner.style.display = "none";
+  }
 
   // Banner de Áreas de Risco / Atenção
   const riskItems = results.filter(r => r.risk.level !== "none");
@@ -815,7 +900,6 @@ function renderResults(results, validTotal, hub) {
     document.getElementById("avgDist").textContent = "--";
   }
 
-  // Link para rota multi-paradas no Google Maps
   const waypoints = results
     .filter(r => r.info.cidade || r.info.bairro)
     .slice(0, 9)
