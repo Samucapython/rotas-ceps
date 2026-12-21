@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Consultor de Rotas Shopee v2 - Print, Texto & Bairros</title>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<style>
+  :root {
+    --primary: #ee4d2d;
+    --primary-dark: #d73211;
+    --bg: #f4f5f7;
+    --card: #ffffff;
+    --text: #1f2937;
+    --muted: #6b7280;
+    --border: #e5e7eb;
+    --success: #10b981;
+    --info: #2563eb;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  body { background: var(--bg); color: var(--text); padding: 14px; max-width: 760px; margin: 0 auto; padding-bottom: 44px; }
+  header { background: linear-gradient(135deg, var(--primary), #ff7337); color: #fff; padding: 16px 18px; border-radius: 14px; margin-bottom: 14px; box-shadow: 0 4px 12px rgba(238,77,45,0.22); }
+  header h1 { font-size: 1.2rem; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+  header p { font-size: 0.83rem; opacity: 0.94; margin-top: 4px; }
+  .card { background: var(--card); border-radius: 12px; padding: 14px; margin-bottom: 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.04); border: 1px solid var(--border); }
+  .label { font-size: 0.82rem; font-weight: 700; color: #374151; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px; }
+  .hint { font-size: 0.74rem; color: var(--muted); font-weight: 400; }
+  .row { display: flex; gap: 8px; }
+  input[type="text"], textarea { width: 100%; border: 1.5px solid var(--border); border-radius: 9px; padding: 10px 12px; font-size: 0.95rem; color: var(--text); transition: border-color 0.2s; background: #fafafa; }
+  input[type="text"]:focus, textarea:focus { outline: none; border-color: var(--primary); background: #fff; }
+  textarea { min-height: 88px; resize: vertical; font-family: monospace; font-size: 0.88rem; }
+  .btn { border: none; border-radius: 9px; padding: 10px 14px; font-weight: 700; font-size: 0.9rem; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: transform 0.08s, background 0.2s; }
+  .btn:active { transform: scale(0.98); }
+  .btn-primary { background: var(--primary); color: #fff; width: 100%; margin-top: 10px; font-size: 0.98rem; padding: 13px; box-shadow: 0 3px 10px rgba(238,77,45,0.25); }
+  .btn-primary:hover { background: var(--primary-dark); }
+  .btn-secondary { background: #eef2ff; color: var(--info); white-space: nowrap; font-size: 0.82rem; padding: 8px 11px; }
+  .btn-ghost { background: #f3f4f6; color: #4b5563; font-size: 0.76rem; padding: 5px 9px; }
+  .btn-whatsapp { background: #25d366; color: #052e16; width: 100%; margin-bottom: 12px; font-weight: 800; padding: 12px; box-shadow: 0 3px 10px rgba(37,211,102,0.25); }
+  .btn-whatsapp.copied { background: #128c7e; color: #fff; }
+
+  /* Área de Print / Imagem */
+  .ocr-box { border: 2px dashed #cbd5e1; border-radius: 10px; padding: 11px; text-align: center; background: #f8fafc; margin-bottom: 10px; cursor: pointer; transition: border-color 0.2s, background 0.2s; }
+  .ocr-box:hover { border-color: var(--primary); background: #fff7f5; }
+  .ocr-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+  .btn-ocr { background: #1e293b; color: #fff; font-size: 0.82rem; padding: 8px 12px; border-radius: 8px; }
+  .ocr-tip { font-size: 0.74rem; color: var(--muted); margin-top: 6px; }
+  #ocrPreviewWrap { display: none; margin-top: 8px; text-align: center; }
+  #ocrPreview { max-height: 110px; border-radius: 6px; border: 1px solid var(--border); }
+
+  .hub-status { font-size: 0.79rem; margin-top: 7px; padding: 7px 10px; border-radius: 8px; background: #f8fafc; color: #475569; border-left: 3px solid #cbd5e1; }
+  .hub-status.ok { background: #ecfdf5; color: #065f46; border-left-color: var(--success); }
+  .hub-status.err { background: #fef2f2; color: #991b1b; border-left-color: #ef4444; }
+
+  .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+  .stat-box { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 6px; text-align: center; }
+  .stat-val { font-size: 1.22rem; font-weight: 800; color: var(--primary); }
+  .stat-lbl { font-size: 0.7rem; color: var(--muted); font-weight: 700; text-transform: uppercase; margin-top: 2px; }
+
+  .progress-wrap { margin: 10px 0; display: none; }
+  .progress-bar { height: 7px; background: #e5e7eb; border-radius: 99px; overflow: hidden; }
+  .progress-fill { height: 100%; background: var(--primary); width: 0%; transition: width 0.25s; }
+  .progress-text { font-size: 0.78rem; color: var(--muted); margin-top: 4px; text-align: center; }
+
+  /* Card Consolidado por Bairro/Jd */
+  .bairro-summary-card { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 13px; margin-bottom: 12px; }
+  .bairro-summary-card h3 { font-size: 0.9rem; font-weight: 800; color: #111827; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+  .bairro-row { display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px solid #f3f4f6; font-size: 0.86rem; gap: 8px; }
+  .bairro-row:last-child { border-bottom: none; padding-bottom: 0; }
+  .bairro-name { font-weight: 700; color: #1f2937; }
+  .bairro-ceps { font-size: 0.73rem; color: var(--muted); font-family: monospace; }
+  .bairro-count { font-weight: 800; color: var(--primary-dark); background: #fff1ee; padding: 3px 9px; border-radius: 99px; font-size: 0.8rem; white-space: nowrap; }
+
+  .result-item { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 13px; margin-bottom: 10px; border-left: 5px solid var(--primary); }
+  .res-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .cep-badge { font-family: monospace; font-size: 1.05rem; font-weight: 800; background: #fff1ee; color: var(--primary-dark); padding: 3px 8px; border-radius: 6px; }
+  .pkg-badge { background: #111827; color: #fff; font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 99px; white-space: nowrap; }
+  .res-bairro { font-size: 0.98rem; font-weight: 700; margin-top: 7px; color: #111827; }
+  .res-rua { font-size: 0.82rem; color: var(--muted); margin-top: 2px; }
+  .res-metrics { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; padding-top: 9px; border-top: 1px dashed var(--border); align-items: center; justify-content: space-between; }
+  .metric-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pill { font-size: 0.77rem; font-weight: 600; padding: 4px 8px; border-radius: 6px; background: #f3f4f6; color: #374151; }
+  .pill.dist { background: #eff6ff; color: #1d4ed8; }
+  .pill.time { background: #f0fdf4; color: #15803d; }
+  .map-links { display: flex; gap: 6px; }
+  .link-btn { text-decoration: none; font-size: 0.77rem; font-weight: 700; padding: 6px 10px; border-radius: 7px; display: inline-flex; align-items: center; gap: 4px; }
+  .link-maps { background: #e0f2fe; color: #0369a1; }
+  .link-route { background: #dcfce7; color: #15803d; }
+
+  .route-all-box { background: #1e293b; color: #fff; border-radius: 12px; padding: 13px; margin-bottom: 12px; display: none; }
+  .route-all-box h3 { font-size: 0.92rem; margin-bottom: 4px; }
+  .route-all-box p { font-size: 0.78rem; color: #cbd5e1; margin-bottom: 9px; }
+  .btn-maps-full { background: #38bdf8; color: #082f49; width: 100%; text-decoration: none; font-weight: 800; }
+  .footer-note { text-align: center; font-size: 0.73rem; color: var(--muted); margin-top: 16px; line-height: 1.4; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>📦 Consultor de Rotas Shopee</h1>
+  <p>Leia print da tela ou cole a lista • Contagem exata por Bairro/Jd + Distância do Hub</p>
+</header>
+
+<div class="card">
+  <div class="label">
+    <span>🏭 Hub de Saída (CEP ou Endereço)</span>
+    <span class="hint">Salvo no aparelho</span>
+  </div>
+  <div class="row">
+    <input type="text" id="hubInput" placeholder="Ex: 05586-000 ou Galpão Shopee">
+    <button class="btn btn-secondary" onclick="useGPS()" title="Usar GPS atual">📍 GPS</button>
+  </div>
+  <div id="hubStatus" class="hub-status">Informe o CEP completo (8 dígitos) do galpão para calcular km e tempo.</div>
+</div>
+
+<div class="card">
+  <div class="label">
+    <span>📸 Importar Print ou Colar Lista</span>
+    <div>
+      <button class="btn btn-ghost" onclick="loadExample()">Exemplo</button>
+      <button class="btn btn-ghost" onclick="clearList()">Limpar</button>
+    </div>
+  </div>
+
+  <!-- Área simples de Print/Imagem -->
+  <div class="ocr-box" id="ocrDropZone" onclick="document.getElementById('imgInput').click()">
+    <input type="file" id="imgInput" accept="image/*" style="display:none" onchange="handleImageFile(this.files[0])">
+    <div class="ocr-actions">
+      <span class="btn btn-ocr">🖼️ Escolher Print da Galeria</span>
+    </div>
+    <div class="ocr-tip">Ou cole uma imagem direto aqui (Ctrl+V / Colar)</div>
+    <div id="ocrPreviewWrap">
+      <img id="ocrPreview" alt="Prévia do print">
+    </div>
+  </div>
+
+  <textarea id="cepList" placeholder="Os CEPs lidos do print aparecem aqui, ou você pode colar direto o texto do WhatsApp/Shopee..."></textarea>
+  <button class="btn btn-primary" onclick="analyzeRoute()">🔍 Analisar Rota e Contar Pacotes</button>
+
+  <div class="progress-wrap" id="progressWrap">
+    <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+    <div class="progress-text" id="progressText">Processando...</div>
+  </div>
+</div>
+
+<div id="summarySection" style="display:none;">
+  <button class="btn btn-whatsapp" id="btnCopyWpp" onclick="copyForWhatsApp()">📲 Copiar Resumo Pronto para WhatsApp</button>
+
+  <div class="stats-grid">
+    <div class="stat-box">
+      <div class="stat-val" id="totalPkgs">0</div>
+      <div class="stat-lbl">Total Pacotes</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-val" id="totalAreas">0</div>
+      <div class="stat-lbl">Bairros / Setores</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-val" id="avgDist">--</div>
+      <div class="stat-lbl">Dist. Média Hub</div>
+    </div>
+  </div>
+
+  <!-- Resumo agrupado diretamente por Bairro / Jardim -->
+  <div class="bairro-summary-card" id="bairroSummaryCard">
+    <h3>
+      <span>🏘️ Pacotes por Bairro / Jardim</span>
+      <span class="hint">Soma exata da lista</span>
+    </h3>
+    <div id="bairroSummaryList"></div>
+  </div>
+
+  <div class="route-all-box" id="routeAllBox">
+    <h3>🗺️ Ver Todas as Regiões no Mapa</h3>
+    <p>Traça a rota no Google Maps saindo do Hub e passando pelos bairros desta lista.</p>
+    <a id="fullRouteLink" href="#" target="_blank" rel="noopener" class="btn btn-maps-full">Abrir Rota no Google Maps</a>
+  </div>
+
+  <div class="label" style="margin: 12px 2px 8px;">
+    <span>📍 Detalhamento por Prefixo de CEP</span>
+  </div>
+  <div id="resultsContainer"></div>
+</div>
+
+<div class="footer-note">
+  A contagem de pacotes é 100% exata pela repetição dos CEPs na lista.<br>
+  Dados via BrasilAPI / ViaCEP • Distância real por ruas via OSRM.
+</div>
+
+<script>
+const EXAMPLE_LIST = "05551;05551;05551;05551;05544;05544;05544;05544;05544;05544;05544;05544;05525;05525;05525;05525;05525;05525;05525;05525;05525;05525;05549;05549;05549;05525;05525;05525;05544;05544;05544;05525;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05546;05546;05546;05546;05546;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05545;05545;05545;05545;05545;05545;05545;05545;05545;05545;05545;05545;05545;05545;05545;05577";
+
+let hubCoords = null;
+let lastWhatsAppSummary = "";
+const cepCache = JSON.parse(localStorage.getItem("shopee_cep_cache_v2") || "{}");
+
+window.addEventListener("DOMContentLoaded", () => {
+  const savedHub = localStorage.getItem("shopee_hub_input");
+  const savedHubCoords = localStorage.getItem("shopee_hub_coords");
+  if (savedHub) {
+    document.getElementById("hubInput").value = savedHub;
+    if (savedHubCoords) {
+      hubCoords = JSON.parse(savedHubCoords);
+      setHubStatus(`Hub ativo: ${hubCoords.label}`, "ok");
+    }
+  }
+  document.getElementById("cepList").value = EXAMPLE_LIST;
+});
+
+// Suporte a colar print direto da área de transferência (Ctrl+V / Colar imagem)
+window.addEventListener("paste", (e) => {
+  const items = e.clipboardData?.items;
+  if (!items) return;
+  for (const item of items) {
+    if (item.type.startsWith("image/")) {
+      const file = item.getAsFile();
+      if (file) {
+        e.preventDefault();
+        handleImageFile(file);
+        break;
+      }
+    }
+  }
+});
+
+async function handleImageFile(file) {
+  if (!file) return;
+
+  const previewWrap = document.getElementById("ocrPreviewWrap");
+  const previewImg = document.getElementById("ocrPreview");
+  previewImg.src = URL.createObjectURL(file);
+  previewWrap.style.display = "block";
+
+  const progWrap = document.getElementById("progressWrap");
+  const progFill = document.getElementById("progressFill");
+  const progText = document.getElementById("progressText");
+  progWrap.style.display = "block";
+  progFill.style.width = "15%";
+  progText.textContent = "Lendo números do print (OCR)...";
+
+  try {
+    if (typeof Tesseract === "undefined") {
+      throw new Error("Biblioteca OCR ainda carregando. Tente novamente em 2 segundos.");
+    }
+
+    const result = await Tesseract.recognize(file, "por", {
+      logger: (m) => {
+        if (m.status === "recognizing text") {
+          const pct = Math.max(20, Math.round(m.progress * 100));
+          progFill.style.width = pct + "%";
+          progText.textContent = `Lendo imagem: ${pct}%...`;
+        }
+      }
+    });
+
+    const rawText = result.data.text || "";
+    // Extrai blocos numéricos de 5 a 8 dígitos (ex: 05544 ou 05544-000)
+    const cleaned = rawText.replace(/(\d{5})\s*-\s*(\d{3})/g, "$1$2");
+    const matches = cleaned.match(/\b\d{5,8}\b/g) || [];
+    const prefixes = matches.map(m => m.slice(0, 5));
+
+    if (prefixes.length === 0) {
+      progWrap.style.display = "none";
+      alert("Não encontrei números de CEP legíveis nesse print. Tente recortar mais perto da lista de CEPs.");
+      return;
+    }
+
+    document.getElementById("cepList").value = prefixes.join(";");
+    await analyzeRoute();
+  } catch (err) {
+    progWrap.style.display = "none";
+    alert("Erro ao ler o print: " + err.message);
+  }
+}
+
+function setHubStatus(msg, type = "") {
+  const el = document.getElementById("hubStatus");
+  el.textContent = msg;
+  el.className = "hub-status " + type;
+}
+
+function loadExample() {
+  document.getElementById("cepList").value = EXAMPLE_LIST;
+  document.getElementById("ocrPreviewWrap").style.display = "none";
+}
+
+function clearList() {
+  document.getElementById("cepList").value = "";
+  document.getElementById("ocrPreviewWrap").style.display = "none";
+  document.getElementById("summarySection").style.display = "none";
+}
+
+function useGPS() {
+  if (!navigator.geolocation) {
+    setHubStatus("GPS não suportado neste navegador.", "err");
+    return;
+  }
+  setHubStatus("Obtendo localização atual pelo GPS...");
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      hubCoords = {
+        lat: pos.coords.latitude,
+        lon: pos.coords.longitude,
+        label: `Minha Localização GPS (${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)})`
+      };
+      document.getElementById("hubInput").value = hubCoords.label;
+      localStorage.setItem("shopee_hub_input", hubCoords.label);
+      localStorage.setItem("shopee_hub_coords", JSON.stringify(hubCoords));
+      setHubStatus(`Hub ativo: ${hubCoords.label}`, "ok");
+    },
+    () => {
+      setHubStatus("Permissão de GPS negada. Digite o CEP de 8 dígitos do Hub.", "err");
+    },
+    { enableHighAccuracy: true, timeout: 10000 }
+  );
+}
+
+async function resolveFullCep(cep8) {
+  try {
+    const r = await fetch(`https://brasilapi.com.br/api/cep/v2/${cep8}`);
+    if (r.ok) {
+      const d = await r.json();
+      const lat = d.location?.coordinates?.latitude ? parseFloat(d.location.coordinates.latitude) : null;
+      const lon = d.location?.coordinates?.longitude ? parseFloat(d.location.coordinates.longitude) : null;
+      return {
+        cep: d.cep,
+        bairro: d.neighborhood || "",
+        rua: d.street || "",
+        cidade: d.city || "",
+        uf: d.state || "",
+        lat,
+        lon
+      };
+    }
+  } catch (e) {}
+
+  try {
+    const r2 = await fetch(`https://viacep.com.br/ws/${cep8}/json/`);
+    if (r2.ok) {
+      const d2 = await r2.json();
+      if (!d2.erro) {
+        return {
+          cep: d2.cep,
+          bairro: d2.bairro || "",
+          rua: d2.logradouro || "",
+          cidade: d2.localidade || "",
+          uf: d2.uf || "",
+          lat: null,
+          lon: null
+        };
+      }
+    }
+  } catch (e) {}
+
+  return null;
+}
+
+async function geocodeQuery(query) {
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&q=${encodeURIComponent(query)}`;
+    const r = await fetch(url, { headers: { "Accept-Language": "pt-BR" } });
+    if (r.ok) {
+      const arr = await r.json();
+      if (arr && arr.length > 0) {
+        return { lat: parseFloat(arr[0].lat), lon: parseFloat(arr[0].lon) };
+      }
+    }
+  } catch (e) {}
+  return null;
+}
+
+async function resolveHub() {
+  const raw = document.getElementById("hubInput").value.trim();
+  if (!raw) {
+    hubCoords = null;
+    setHubStatus("Nenhum Hub informado. Mostrando bairros e contagem de pacotes.");
+    return null;
+  }
+
+  if (hubCoords && hubCoords.label === raw) {
+    return hubCoords;
+  }
+
+  localStorage.setItem("shopee_hub_input", raw);
+  const digits = raw.replace(/\D/g, "");
+
+  if (digits.length === 8) {
+    setHubStatus("Buscando coordenadas do CEP do Hub...");
+    const info = await resolveFullCep(digits);
+    if (info) {
+      let lat = info.lat, lon = info.lon;
+      if (!lat || !lon) {
+        const geo = await geocodeQuery(`${info.rua}, ${info.bairro}, ${info.cidade} - ${info.uf}, Brasil`);
+        if (geo) { lat = geo.lat; lon = geo.lon; }
+      }
+      if (lat && lon) {
+        hubCoords = {
+          lat,
+          lon,
+          label: `${info.bairro || info.rua || digits} (${info.cidade}-${info.uf})`
+        };
+        localStorage.setItem("shopee_hub_coords", JSON.stringify(hubCoords));
+        setHubStatus(`Hub localizado: ${hubCoords.label}`, "ok");
+        return hubCoords;
+      }
+    }
+  }
+
+  setHubStatus("Buscando endereço do Hub no mapa...");
+  const geo = await geocodeQuery(raw + ", Brasil");
+  if (geo) {
+    hubCoords = { lat: geo.lat, lon: geo.lon, label: raw };
+    localStorage.setItem("shopee_hub_coords", JSON.stringify(hubCoords));
+    setHubStatus(`Hub localizado: ${raw}`, "ok");
+    return hubCoords;
+  }
+
+  setHubStatus("Não foi possível localizar o Hub. Use um CEP completo de 8 dígitos (ex: 05586-000).", "err");
+  return null;
+}
+
+async function lookupPrefix5(prefix5) {
+  if (cepCache[prefix5] && cepCache[prefix5].bairro) {
+    return cepCache[prefix5];
+  }
+
+  const suffixes = ["000", "010", "020", "030", "050", "100", "200", "001", "500"];
+  let found = null;
+
+  for (const suf of suffixes) {
+    const res = await resolveFullCep(prefix5 + suf);
+    if (res && (res.bairro || res.cidade)) {
+      found = res;
+      break;
+    }
+  }
+
+  if (!found) {
+    found = {
+      cep: `${prefix5}-000`,
+      bairro: "Setor não identificado",
+      rua: "Consulte no botão do Mapa",
+      cidade: "",
+      uf: "",
+      lat: null,
+      lon: null
+    };
+  }
+
+  if (!found.lat || !found.lon) {
+    const q = found.cidade
+      ? `${found.bairro ? found.bairro + ", " : ""}${found.cidade} - ${found.uf}, Brasil`
+      : `CEP ${prefix5}-000, Brasil`;
+    const geo = await geocodeQuery(q);
+    if (geo) {
+      found.lat = geo.lat;
+      found.lon = geo.lon;
+    }
+  }
+
+  cepCache[prefix5] = found;
+  localStorage.setItem("shopee_cep_cache_v2", JSON.stringify(cepCache));
+  return found;
+}
+
+function haversineKm(lat1, lon1, lat2, lon2) {
+  const R = 6371;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLon = (lon2 - lon1) * Math.PI / 180;
+  const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)**2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+async function getDrivingRoute(lat1, lon1, lat2, lon2) {
+  try {
+    const url = `https://router.project-osrm.org/route/v1/driving/${lon1},${lat1};${lon2},${lat2}?overview=false`;
+    const r = await fetch(url);
+    if (r.ok) {
+      const data = await r.json();
+      if (data.code === "Ok" && data.routes && data.routes.length > 0) {
+        return {
+          km: data.routes[0].distance / 1000,
+          min: Math.round(data.routes[0].duration / 60),
+          isRoad: true
+        };
+      }
+    }
+  } catch (e) {}
+
+  const straight = haversineKm(lat1, lon1, lat2, lon2);
+  const estKm = straight * 1.32;
+  const estMin = Math.round((estKm / 26) * 60);
+  return { km: estKm, min: estMin, isRoad: false };
+}
+
+async function analyzeRoute() {
+  const text = document.getElementById("cepList").value;
+  // Normaliza CEPs com hífen (05544-000 -> 05544000) antes de separar
+  const normalizedText = text.replace(/(\d{5})\s*-\s*(\d{3})/g, "$1$2");
+  const tokens = normalizedText.split(/[^0-9]+/).filter(Boolean);
+
+  const counts = {};
+  let validTotal = 0;
+
+  for (const t of tokens) {
+    if (t.length >= 5) {
+      const p5 = t.slice(0, 5);
+      counts[p5] = (counts[p5] || 0) + 1;
+      validTotal++;
+    }
+  }
+
+  const prefixes = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
+
+  if (prefixes.length === 0) {
+    alert("Cole uma lista contendo CEPs de pelo menos 5 dígitos ou importe um print.");
+    return;
+  }
+
+  const progWrap = document.getElementById("progressWrap");
+  const progFill = document.getElementById("progressFill");
+  const progText = document.getElementById("progressText");
+  progWrap.style.display = "block";
+  progFill.style.width = "5%";
+  progText.textContent = "Localizando Hub de saída...";
+
+  const hub = await resolveHub();
+  const results = [];
+
+  for (let i = 0; i < prefixes.length; i++) {
+    const p5 = prefixes[i];
+    const pct = Math.round(((i + 1) / prefixes.length) * 100);
+    progFill.style.width = pct + "%";
+    progText.textContent = `Consultando região ${i + 1} de ${prefixes.length} (${p5})...`;
+
+    const info = await lookupPrefix5(p5);
+    let routeInfo = null;
+
+    if (hub && info.lat && info.lon) {
+      routeInfo = await getDrivingRoute(hub.lat, hub.lon, info.lat, info.lon);
+    }
+
+    results.push({
+      prefix: p5,
+      count: counts[p5],
+      pctRoute: ((counts[p5] / validTotal) * 100).toFixed(0),
+      info,
+      routeInfo
+    });
+  }
+
+  progWrap.style.display = "none";
+  renderResults(results, validTotal, hub);
+}
+
+function renderResults(results, validTotal, hub) {
+  document.getElementById("summarySection").style.display = "block";
+  document.getElementById("totalPkgs").textContent = validTotal;
+
+  // Agrupa resultados por Bairro/Jardim exato (caso dois prefixos caiam no mesmo bairro)
+  const bairroMap = {};
+  results.forEach(r => {
+    const bName = r.info.bairro
+      ? `${r.info.bairro} (${r.info.cidade}/${r.info.uf})`
+      : r.info.cidade
+        ? `${r.info.cidade}/${r.info.uf} - Setor ${r.prefix}`
+        : `Setor CEP ${r.prefix}-XXX`;
+
+    if (!bairroMap[bName]) {
+      bairroMap[bName] = { name: bName, count: 0, prefixes: [], minKm: null, minTime: null };
+    }
+    bairroMap[bName].count += r.count;
+    bairroMap[bName].prefixes.push(`${r.prefix} (${r.count})`);
+    if (r.routeInfo) {
+      if (bairroMap[bName].minKm === null || r.routeInfo.km < bairroMap[bName].minKm) {
+        bairroMap[bName].minKm = r.routeInfo.km;
+        bairroMap[bName].minTime = r.routeInfo.min;
+      }
+    }
+  });
+
+  const bairrosSorted = Object.values(bairroMap).sort((a, b) => b.count - a.count);
+  document.getElementById("totalAreas").textContent = bairrosSorted.length;
+
+  const bairroListEl = document.getElementById("bairroSummaryList");
+  bairroListEl.innerHTML = "";
+  bairrosSorted.forEach(b => {
+    const pct = ((b.count / validTotal) * 100).toFixed(0);
+    const distTag = b.minKm !== null ? ` • 🚗 ${b.minKm.toFixed(1)} km (~${b.minTime} min)` : "";
+    const row = document.createElement("div");
+    row.className = "bairro-row";
+    row.innerHTML = `
+      <div>
+        <div class="bairro-name">${b.name}</div>
+        <div class="bairro-ceps">CEPs: ${b.prefixes.join(", ")}${distTag}</div>
+      </div>
+      <span class="bairro-count">${b.count} pct (${pct}%)</span>
+    `;
+    bairroListEl.appendChild(row);
+  });
+
+  // Monta texto pronto para WhatsApp
+  let wppLines = [
+    `📦 *RESUMO DA ROTA SHOPEE*`,
+    `Total: *${validTotal} pacotes* em *${bairrosSorted.length} bairros*`
+  ];
+  if (hub) wppLines.push(`🏭 Saída: ${hub.label}`);
+  wppLines.push(``);
+  bairrosSorted.forEach(b => {
+    const distTxt = b.minKm !== null ? ` (${b.minKm.toFixed(1)} km)` : "";
+    wppLines.push(`• *${b.count} pct* — ${b.name}${distTxt}`);
+  });
+  lastWhatsAppSummary = wppLines.join("\n");
+
+  const withDist = results.filter(r => r.routeInfo);
+  if (withDist.length > 0) {
+    const weightedSum = withDist.reduce((acc, r) => acc + r.routeInfo.km * r.count, 0);
+    const weightedCount = withDist.reduce((acc, r) => acc + r.count, 0);
+    document.getElementById("avgDist").textContent = (weightedSum / weightedCount).toFixed(1) + " km";
+  } else {
+    document.getElementById("avgDist").textContent = "--";
+  }
+
+  // Link para rota multi-paradas no Google Maps
+  const waypoints = results
+    .filter(r => r.info.cidade || r.info.bairro)
+    .slice(0, 9)
+    .map(r => encodeURIComponent(`${r.info.bairro || r.prefix + "-000"}, ${r.info.cidade || ""} ${r.info.uf || ""}`.trim()));
+
+  const routeAllBox = document.getElementById("routeAllBox");
+  if (waypoints.length > 0) {
+    routeAllBox.style.display = "block";
+    const originParam = hub ? `origin=${hub.lat},${hub.lon}&` : "";
+    const dest = waypoints[waypoints.length - 1];
+    const mid = waypoints.slice(0, -1).join("|");
+    const midParam = mid ? `&waypoints=${mid}` : "";
+    document.getElementById("fullRouteLink").href = `https://www.google.com/maps/dir/?api=1&${originParam}destination=${dest}${midParam}&travelmode=driving`;
+  } else {
+    routeAllBox.style.display = "none";
+  }
+
+  const container = document.getElementById("resultsContainer");
+  container.innerHTML = "";
+
+  results.forEach(item => {
+    const { prefix, count, pctRoute, info, routeInfo } = item;
+    const bairroTitle = info.bairro
+      ? `${info.bairro} (${info.cidade}/${info.uf})`
+      : info.cidade
+        ? `${info.cidade}/${info.uf} - Setor ${prefix}`
+        : `Setor CEP ${prefix}-XXX`;
+
+    const ruaSub = info.rua ? `Ref.: ${info.rua}` : `Faixa ${prefix}-000 a ${prefix}-999`;
+
+    const queryMaps = encodeURIComponent(
+      info.bairro && info.cidade
+        ? `${info.bairro}, ${info.cidade} - ${info.uf}`
+        : `CEP ${prefix}-000`
+    );
+
+    const mapsSearchUrl = `https://www.google.com/maps/search/?api=1&query=${queryMaps}`;
+    const mapsDirUrl = hub
+      ? `https://www.google.com/maps/dir/?api=1&origin=${hub.lat},${hub.lon}&destination=${info.lat && info.lon ? `${info.lat},${info.lon}` : queryMaps}&travelmode=driving`
+      : `https://www.google.com/maps/dir/?api=1&destination=${queryMaps}&travelmode=driving`;
+
+    let pillsHtml = "";
+    if (routeInfo) {
+      const approxTag = routeInfo.isRoad ? "" : "~";
+      pillsHtml = `
+        <span class="pill dist">🚗 ${approxTag}${routeInfo.km.toFixed(1)} km</span>
+        <span class="pill time">⏱️ ${approxTag}${routeInfo.min} min</span>
+      `;
+    } else {
+      pillsHtml = `<span class="pill">Informe o Hub acima para ver km/tempo</span>`;
+    }
+
+    const card = document.createElement("div");
+    card.className = "result-item";
+    card.innerHTML = `
+      <div class="res-top">
+        <span class="cep-badge">${prefix}-XXX</span>
+        <span class="pkg-badge">${count} pacote${count > 1 ? "s" : ""} (${pctRoute}%)</span>
+      </div>
+      <div class="res-bairro">${bairroTitle}</div>
+      <div class="res-rua">${ruaSub}</div>
+      <div class="res-metrics">
+        <div class="metric-pills">${pillsHtml}</div>
+        <div class="map-links">
+          <a href="${mapsSearchUrl}" target="_blank" rel="noopener" class="link-btn link-maps">📍 Mapa</a>
+          <a href="${mapsDirUrl}" target="_blank" rel="noopener" class="link-btn link-route">🧭 Rota</a>
+        </div>
+      </div>
+    `;
+    container.appendChild(card);
+  });
+}
+
+async function copyForWhatsApp() {
+  if (!lastWhatsAppSummary) return;
+  try {
+    await navigator.clipboard.writeText(lastWhatsAppSummary);
+    const btn = document.getElementById("btnCopyWpp");
+    const oldText = btn.textContent;
+    btn.textContent = "✅ Resumo Copiado! Cole no WhatsApp";
+    btn.classList.add("copied");
+    setTimeout(() => {
+      btn.textContent = oldText;
+      btn.classList.remove("copied");
+    }, 2500);
+  } catch (e) {
+    alert("Não foi possível copiar automaticamente. Selecione e copie o resumo manualmente.");
+  }
+}
+</script>
+</body>
+</html>
