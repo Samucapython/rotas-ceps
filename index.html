@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Consultor de Rotas Shopee v3 - Print, Paradas & Bairros</title>
+<title>Consultor de Rotas Shopee v4 - Alertas, Print & Paradas</title>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <style>
   :root {
@@ -16,6 +16,11 @@
     --border: #e5e7eb;
     --success: #10b981;
     --info: #2563eb;
+    --danger: #dc2626;
+    --danger-bg: #fef2f2;
+    --danger-border: #fecaca;
+    --warn: #d97706;
+    --warn-bg: #fffbeb;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
   body { background: var(--bg); color: var(--text); padding: 14px; max-width: 760px; margin: 0 auto; padding-bottom: 44px; }
@@ -35,8 +40,21 @@
   .btn-primary:hover { background: var(--primary-dark); }
   .btn-secondary { background: #eef2ff; color: var(--info); white-space: nowrap; font-size: 0.82rem; padding: 8px 11px; }
   .btn-ghost { background: #f3f4f6; color: #4b5563; font-size: 0.76rem; padding: 5px 9px; }
+  .btn-alert-toggle { background: var(--danger-bg); color: var(--danger); border: 1px solid var(--danger-border); width: 100%; justify-content: space-between; font-size: 0.84rem; padding: 10px 12px; }
   .btn-whatsapp { background: #25d366; color: #052e16; width: 100%; margin-bottom: 12px; font-weight: 800; padding: 12px; box-shadow: 0 3px 10px rgba(37,211,102,0.25); }
   .btn-whatsapp.copied { background: #128c7e; color: #fff; }
+
+  /* Painel de Configuração de Áreas de Risco */
+  .risk-config-panel { display: none; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--danger-border); }
+  .risk-config-panel textarea { min-height: 62px; font-family: inherit; font-size: 0.84rem; border-color: var(--danger-border); }
+  .risk-save-row { display: flex; justify-content: space-between; align-items: center; margin-top: 7px; gap: 8px; }
+  .btn-save-risk { background: var(--danger); color: #fff; font-size: 0.8rem; padding: 7px 12px; }
+
+  /* Banner de Alerta no Resultado */
+  .risk-banner { background: var(--danger-bg); border: 2px solid #f87171; border-radius: 12px; padding: 13px; margin-bottom: 12px; color: #7f1d1d; display: none; }
+  .risk-banner-title { font-size: 0.94rem; font-weight: 800; display: flex; align-items: center; gap: 6px; color: #b91c1c; margin-bottom: 6px; }
+  .risk-banner-list { font-size: 0.83rem; line-height: 1.45; padding-left: 18px; }
+  .risk-banner-list li { margin-bottom: 3px; }
 
   /* Área de Print / Imagem */
   .ocr-box { border: 2px dashed #cbd5e1; border-radius: 10px; padding: 11px; text-align: center; background: #f8fafc; margin-bottom: 10px; cursor: pointer; transition: border-color 0.2s, background 0.2s; }
@@ -68,6 +86,7 @@
   .bairro-summary-card h3 { font-size: 0.9rem; font-weight: 800; color: #111827; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
   .bairro-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #f3f4f6; font-size: 0.86rem; gap: 8px; }
   .bairro-row:last-child { border-bottom: none; padding-bottom: 0; }
+  .bairro-row.is-risk { background: #fef2f2; margin: 0 -8px; padding: 8px; border-radius: 8px; border-bottom-color: #fecaca; }
   .bairro-name { font-weight: 700; color: #1f2937; }
   .bairro-ceps { font-size: 0.73rem; color: var(--muted); font-family: monospace; margin-top: 2px; }
   .bairro-right { text-align: right; flex-shrink: 0; }
@@ -75,9 +94,15 @@
   .bairro-stops { font-size: 0.72rem; font-weight: 700; color: #1d4ed8; margin-top: 3px; }
 
   .result-item { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 13px; margin-bottom: 10px; border-left: 5px solid var(--primary); }
+  .result-item.risk-card { border-left-color: var(--danger); background: #fffafa; border-color: var(--danger-border); }
+  .result-item.warn-card { border-left-color: var(--warn); }
   .res-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
   .cep-badge { font-family: monospace; font-size: 1.05rem; font-weight: 800; background: #fff1ee; color: var(--primary-dark); padding: 3px 8px; border-radius: 6px; }
+  .risk-card .cep-badge { background: #fee2e2; color: #991b1b; }
   .pkg-badge { background: #111827; color: #fff; font-size: 0.82rem; font-weight: 700; padding: 4px 10px; border-radius: 99px; white-space: nowrap; }
+  .risk-tag { display: inline-block; font-size: 0.72rem; font-weight: 800; padding: 2px 7px; border-radius: 5px; margin-left: 6px; vertical-align: middle; }
+  .risk-tag.high { background: #dc2626; color: #fff; }
+  .risk-tag.med { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
   .res-bairro { font-size: 0.98rem; font-weight: 700; margin-top: 7px; color: #111827; }
   .res-rua { font-size: 0.82rem; color: var(--muted); margin-top: 2px; }
   .res-metrics { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; padding-top: 9px; border-top: 1px dashed var(--border); align-items: center; justify-content: space-between; }
@@ -102,7 +127,7 @@
 
 <header>
   <h1>📦 Consultor de Rotas Shopee</h1>
-  <p>Leia print ou cole a lista • Pacotes exatos, Paradas estimadas & Distância do Hub</p>
+  <p>Alerta de Áreas de Risco • Print OCR • Pacotes, Paradas & Distância</p>
 </header>
 
 <div class="card">
@@ -115,6 +140,23 @@
     <button class="btn btn-secondary" onclick="useGPS()" title="Usar GPS atual">📍 GPS</button>
   </div>
   <div id="hubStatus" class="hub-status">Informe o CEP completo (8 dígitos) do galpão para calcular km e tempo.</div>
+</div>
+
+<div class="card" style="padding: 10px 14px;">
+  <button class="btn btn-alert-toggle" onclick="toggleRiskPanel()">
+    <span>⚠️ Minhas Áreas de Risco / Atenção (<span id="riskCountBadge">0</span>)</span>
+    <span id="riskArrow">▼ Editar</span>
+  </button>
+  <div class="risk-config-panel" id="riskConfigPanel">
+    <div class="hint" style="margin-bottom: 6px; color: #7f1d1d;">
+      Digite prefixos de CEP (5 dígitos) ou nomes de bairros/jardins que têm comunidade, vielas ou difícil acesso (separados por vírgula). Fica salvo no seu celular:
+    </div>
+    <textarea id="riskListInput" placeholder="Ex: 05542, 05577, 05545, Jardim Olympia, Jardim Arpoador, Promorar"></textarea>
+    <div class="risk-save-row">
+      <span class="hint" id="riskSavedMsg">Salvo automaticamente no aparelho</span>
+      <button class="btn btn-save-risk" onclick="saveRiskList()">💾 Salvar Lista de Alerta</button>
+    </div>
+  </div>
 </div>
 
 <div class="card">
@@ -138,7 +180,7 @@
   </div>
 
   <textarea id="cepList" placeholder="Os CEPs lidos do print aparecem aqui, ou você pode colar direto o texto do WhatsApp/Shopee..."></textarea>
-  <button class="btn btn-primary" onclick="analyzeRoute()">🔍 Analisar Rota, Pacotes e Paradas</button>
+  <button class="btn btn-primary" onclick="analyzeRoute()">🔍 Analisar Rota, Riscos e Paradas</button>
 
   <div class="progress-wrap" id="progressWrap">
     <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
@@ -147,6 +189,11 @@
 </div>
 
 <div id="summarySection" style="display:none;">
+  <div class="risk-banner" id="riskBanner">
+    <div class="risk-banner-title">🚨 ALERTA: ÁREAS DE ATENÇÃO / RISCO DETECTADAS</div>
+    <ul class="risk-banner-list" id="riskBannerList"></ul>
+  </div>
+
   <button class="btn btn-whatsapp" id="btnCopyWpp" onclick="copyForWhatsApp()">📲 Copiar Resumo Pronto para WhatsApp</button>
 
   <div class="stats-grid">
@@ -193,16 +240,18 @@
 </div>
 
 <div class="footer-note">
-  Pacotes = contagem exata da lista • Paradas = estimativa baseada em agrupamento residencial/condomínios.<br>
-  Dados via BrasilAPI / ViaCEP • Distância real por ruas via OSRM.
+  Pacotes = contagem exata da lista • Paradas = estimativa residencial/condomínios.<br>
+  Alertas combinam sua lista salva + palavras-chave de vielas/comunidades.
 </div>
 
 <script>
-const EXAMPLE_LIST = "06753;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755";
+const EXAMPLE_LIST = "5546;05546;05546;05545;05545;05545;05545;05545;05545;05545;05545;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05551;05551;05551;05551;05551;05551;05551;05551;05551;05551;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05542;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577;05577";
+
+const DEFAULT_RISKS = "05542, 05577, Jardim Olympia, Promorar";
 
 let hubCoords = null;
 let lastWhatsAppSummary = "";
-const cepCache = JSON.parse(localStorage.getItem("shopee_cep_cache_v3") || "{}");
+const cepCache = JSON.parse(localStorage.getItem("shopee_cep_cache_v4") || "{}");
 
 window.addEventListener("DOMContentLoaded", () => {
   const savedHub = localStorage.getItem("shopee_hub_input");
@@ -214,13 +263,89 @@ window.addEventListener("DOMContentLoaded", () => {
       setHubStatus(`Hub ativo: ${hubCoords.label}`, "ok");
     }
   }
+
+  const savedRisks = localStorage.getItem("shopee_risk_list");
+  document.getElementById("riskListInput").value = savedRisks !== null ? savedRisks : DEFAULT_RISKS;
+  updateRiskBadge();
+
   document.getElementById("cepList").value = EXAMPLE_LIST;
 });
+
+function toggleRiskPanel() {
+  const panel = document.getElementById("riskConfigPanel");
+  const arrow = document.getElementById("riskArrow");
+  const isOpen = panel.style.display === "block";
+  panel.style.display = isOpen ? "none" : "block";
+  arrow.textContent = isOpen ? "▼ Editar" : "▲ Fechar";
+}
+
+function getParsedRiskTerms() {
+  const raw = document.getElementById("riskListInput").value || "";
+  return raw
+    .split(/[,;\n]+/)
+    .map(s => normalizeStr(s))
+    .filter(s => s.length >= 3)
+    .map(s => /^\d{4}$/.test(s) ? "0" + s : s);
+}
+
+function updateRiskBadge() {
+  const terms = getParsedRiskTerms();
+  document.getElementById("riskCountBadge").textContent = terms.length;
+}
+
+function saveRiskList() {
+  const val = document.getElementById("riskListInput").value;
+  localStorage.setItem("shopee_risk_list", val);
+  updateRiskBadge();
+  const msg = document.getElementById("riskSavedMsg");
+  msg.textContent = "✅ Lista salva com sucesso!";
+  msg.style.color = "#059669";
+  setTimeout(() => {
+    msg.textContent = "Salvo automaticamente no aparelho";
+    msg.style.color = "";
+  }, 2200);
+}
+
+function normalizeStr(str) {
+  return (str || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim();
+}
+
+function checkRiskStatus(prefix, info) {
+  const userTerms = getParsedRiskTerms();
+  const bairroNorm = normalizeStr(info.bairro);
+  const ruaNorm = normalizeStr(info.rua);
+
+  // 1. Checa na lista personalizada do motorista (prioridade máxima)
+  for (const term of userTerms) {
+    if (term === prefix) {
+      return { level: "high", reason: `CEP ${prefix} na sua lista de alerta` };
+    }
+    if (bairroNorm && bairroNorm.includes(term)) {
+      return { level: "high", reason: `Bairro "${info.bairro}" na sua lista de alerta` };
+    }
+    if (ruaNorm && ruaNorm.includes(term)) {
+      return { level: "high", reason: `Referência "${info.rua}" na sua lista de alerta` };
+    }
+  }
+
+  // 2. Checa palavras-chave automáticas de acesso restrito / comunidade / viela
+  const autoKeywords = ["viela", "comunidade", "favela", "beco", "escadaria", "pedestre", "promorar", "morro", "travessa"];
+  for (const kw of autoKeywords) {
+    if (bairroNorm.includes(kw) || ruaNorm.includes(kw)) {
+      return { level: "med", reason: `Acesso restrito detectado (${kw})` };
+    }
+  }
+
+  return { level: "none", reason: "" };
+}
 
 function estimateStopsRange(pkgs) {
   if (pkgs <= 0) return { min: 0, max: 0, text: "0" };
   if (pkgs === 1) return { min: 1, max: 1, text: "1" };
-  // Quanto maior a concentração de pacotes no mesmo setor, maior a chance de múltiplos pacotes por parada/condomínio
   const minStops = Math.max(1, Math.round(pkgs / 1.35));
   const maxStops = Math.max(minStops, Math.round(pkgs / 1.15));
   return {
@@ -277,8 +402,11 @@ async function handleImageFile(file) {
 
     const rawText = result.data.text || "";
     const cleaned = rawText.replace(/(\d{5})\s*-\s*(\d{3})/g, "$1$2");
-    const matches = cleaned.match(/\b\d{5,8}\b/g) || [];
-    const prefixes = matches.map(m => m.slice(0, 5));
+    const matches = cleaned.match(/\b\d{4,8}\b/g) || [];
+    const prefixes = matches.map(m => {
+      if (m.length === 4) return "0" + m;
+      return m.slice(0, 5);
+    });
 
     if (prefixes.length === 0) {
       progWrap.style.display = "none";
@@ -394,7 +522,7 @@ async function resolveHub() {
   const raw = document.getElementById("hubInput").value.trim();
   if (!raw) {
     hubCoords = null;
-    setHubStatus("Nenhum Hub informado. Mostrando bairros, pacotes e estimativa de paradas.");
+    setHubStatus("Nenhum Hub informado. Mostrando bairros, alertas e estimativa de paradas.");
     return null;
   }
 
@@ -480,7 +608,7 @@ async function lookupPrefix5(prefix5) {
   }
 
   cepCache[prefix5] = found;
-  localStorage.setItem("shopee_cep_cache_v3", JSON.stringify(cepCache));
+  localStorage.setItem("shopee_cep_cache_v4", JSON.stringify(cepCache));
   return found;
 }
 
@@ -515,15 +643,22 @@ async function getDrivingRoute(lat1, lon1, lat2, lon2) {
 }
 
 async function analyzeRoute() {
+  localStorage.setItem("shopee_risk_list", document.getElementById("riskListInput").value);
+  updateRiskBadge();
+
   const text = document.getElementById("cepList").value;
-  const normalizedText = text.replace(/(\d{5})\s*-\s*(\d{3})/g, "$1$2");
+  const normalizedText = text.replace(/(\d{4,5})\s*-\s*(\d{3})/g, "$1$2");
   const tokens = normalizedText.split(/[^0-9]+/).filter(Boolean);
 
   const counts = {};
   let validTotal = 0;
 
   for (const t of tokens) {
-    if (t.length >= 5) {
+    if (t.length === 4) {
+      const p5 = "0" + t;
+      counts[p5] = (counts[p5] || 0) + 1;
+      validTotal++;
+    } else if (t.length >= 5) {
       const p5 = t.slice(0, 5);
       counts[p5] = (counts[p5] || 0) + 1;
       validTotal++;
@@ -533,7 +668,7 @@ async function analyzeRoute() {
   const prefixes = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
 
   if (prefixes.length === 0) {
-    alert("Cole uma lista contendo CEPs de pelo menos 5 dígitos ou importe um print.");
+    alert("Cole uma lista contendo CEPs de pelo menos 4 ou 5 dígitos ou importe um print.");
     return;
   }
 
@@ -560,13 +695,16 @@ async function analyzeRoute() {
       routeInfo = await getDrivingRoute(hub.lat, hub.lon, info.lat, info.lon);
     }
 
+    const risk = checkRiskStatus(p5, info);
+
     results.push({
       prefix: p5,
       count: counts[p5],
       pctRoute: ((counts[p5] / validTotal) * 100).toFixed(0),
       stopsEst: estimateStopsRange(counts[p5]),
       info,
-      routeInfo
+      routeInfo,
+      risk
     });
   }
 
@@ -581,6 +719,24 @@ function renderResults(results, validTotal, hub) {
   const totalStopsEst = estimateStopsRange(validTotal);
   document.getElementById("estStops").textContent = totalStopsEst.text;
 
+  // Banner de Áreas de Risco / Atenção
+  const riskItems = results.filter(r => r.risk.level !== "none");
+  const riskBanner = document.getElementById("riskBanner");
+  const riskBannerList = document.getElementById("riskBannerList");
+
+  if (riskItems.length > 0) {
+    riskBanner.style.display = "block";
+    riskBannerList.innerHTML = "";
+    riskItems.forEach(r => {
+      const li = document.createElement("li");
+      const labelBairro = r.info.bairro || `Setor ${r.prefix}`;
+      li.innerHTML = `<strong>${r.count} pacote${r.count > 1 ? "s" : ""} (${r.pctRoute}%)</strong> em <strong>${labelBairro} (${r.prefix}-XXX)</strong> — ${r.risk.reason}`;
+      riskBannerList.appendChild(li);
+    });
+  } else {
+    riskBanner.style.display = "none";
+  }
+
   // Agrupa resultados por Bairro/Jardim
   const bairroMap = {};
   results.forEach(r => {
@@ -591,10 +747,11 @@ function renderResults(results, validTotal, hub) {
         : `Setor CEP ${r.prefix}-XXX`;
 
     if (!bairroMap[bName]) {
-      bairroMap[bName] = { name: bName, count: 0, prefixes: [], minKm: null, minTime: null };
+      bairroMap[bName] = { name: bName, count: 0, prefixes: [], minKm: null, minTime: null, hasRisk: false };
     }
     bairroMap[bName].count += r.count;
     bairroMap[bName].prefixes.push(`${r.prefix} (${r.count})`);
+    if (r.risk.level === "high") bairroMap[bName].hasRisk = true;
     if (r.routeInfo) {
       if (bairroMap[bName].minKm === null || r.routeInfo.km < bairroMap[bName].minKm) {
         bairroMap[bName].minKm = r.routeInfo.km;
@@ -612,11 +769,12 @@ function renderResults(results, validTotal, hub) {
     const pct = ((b.count / validTotal) * 100).toFixed(0);
     const bStops = estimateStopsRange(b.count);
     const distTag = b.minKm !== null ? ` • 🚗 ${b.minKm.toFixed(1)} km (~${b.minTime} min)` : "";
+    const riskBadge = b.hasRisk ? ` <span class="risk-tag high">⚠️ ALERTA</span>` : "";
     const row = document.createElement("div");
-    row.className = "bairro-row";
+    row.className = "bairro-row" + (b.hasRisk ? " is-risk" : "");
     row.innerHTML = `
       <div>
-        <div class="bairro-name">${b.name}</div>
+        <div class="bairro-name">${b.name}${riskBadge}</div>
         <div class="bairro-ceps">CEPs: ${b.prefixes.join(", ")}${distTag}</div>
       </div>
       <div class="bairro-right">
@@ -634,12 +792,17 @@ function renderResults(results, validTotal, hub) {
     `• Paradas est.: *${totalStopsEst.text} paradas*`,
     `• Bairros/Setores: *${bairrosSorted.length}*`
   ];
+  if (riskItems.length > 0) {
+    const riskTotalPkgs = riskItems.reduce((acc, r) => acc + r.count, 0);
+    wppLines.push(`⚠️ *Áreas de Atenção:* ${riskTotalPkgs} pacotes`);
+  }
   if (hub) wppLines.push(`🏭 Saída: ${hub.label}`);
   wppLines.push(``);
   bairrosSorted.forEach(b => {
     const bStops = estimateStopsRange(b.count);
     const distTxt = b.minKm !== null ? ` • ${b.minKm.toFixed(1)} km` : "";
-    wppLines.push(`• *${b.count} pct* (${bStops.text} paradas) — ${b.name}${distTxt}`);
+    const warnPrefix = b.hasRisk ? `⚠️ ` : `• `;
+    wppLines.push(`${warnPrefix}*${b.count} pct* (${bStops.text} paradas) — ${b.name}${distTxt}`);
   });
   lastWhatsAppSummary = wppLines.join("\n");
 
@@ -674,7 +837,7 @@ function renderResults(results, validTotal, hub) {
   container.innerHTML = "";
 
   results.forEach(item => {
-    const { prefix, count, pctRoute, stopsEst, info, routeInfo } = item;
+    const { prefix, count, pctRoute, stopsEst, info, routeInfo, risk } = item;
     const bairroTitle = info.bairro
       ? `${info.bairro} (${info.cidade}/${info.uf})`
       : info.cidade
@@ -703,15 +866,25 @@ function renderResults(results, validTotal, hub) {
       `;
     }
 
+    let cardClass = "result-item";
+    let riskBadgeHtml = "";
+    if (risk.level === "high") {
+      cardClass += " risk-card";
+      riskBadgeHtml = `<span class="risk-tag high">🚨 ÁREA DE ALERTA</span>`;
+    } else if (risk.level === "med") {
+      cardClass += " warn-card";
+      riskBadgeHtml = `<span class="risk-tag med">⚠️ ACESSO RESTRITO</span>`;
+    }
+
     const card = document.createElement("div");
-    card.className = "result-item";
+    card.className = cardClass;
     card.innerHTML = `
       <div class="res-top">
-        <span class="cep-badge">${prefix}-XXX</span>
+        <div><span class="cep-badge">${prefix}-XXX</span>${riskBadgeHtml}</div>
         <span class="pkg-badge">${count} pacote${count > 1 ? "s" : ""} (${pctRoute}%)</span>
       </div>
       <div class="res-bairro">${bairroTitle}</div>
-      <div class="res-rua">${ruaSub}</div>
+      <div class="res-rua">${ruaSub}${risk.reason ? ` • <strong style="color:#b91c1c;">${risk.reason}</strong>` : ""}</div>
       <div class="res-metrics">
         <div class="metric-pills">${pillsHtml}</div>
         <div class="map-links">
