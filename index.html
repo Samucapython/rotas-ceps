@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Consultor de Rotas Shopee v2 - Print, Texto & Bairros</title>
+<title>Consultor de Rotas Shopee v3 - Print, Paradas & Bairros</title>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <style>
   :root {
@@ -51,10 +51,12 @@
   .hub-status.ok { background: #ecfdf5; color: #065f46; border-left-color: var(--success); }
   .hub-status.err { background: #fef2f2; color: #991b1b; border-left-color: #ef4444; }
 
-  .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
-  .stat-box { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 6px; text-align: center; }
-  .stat-val { font-size: 1.22rem; font-weight: 800; color: var(--primary); }
+  .stats-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 12px; }
+  .stat-box { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 8px; text-align: center; }
+  .stat-val { font-size: 1.18rem; font-weight: 800; color: var(--primary); }
+  .stat-val.stops { color: #1d4ed8; }
   .stat-lbl { font-size: 0.7rem; color: var(--muted); font-weight: 700; text-transform: uppercase; margin-top: 2px; }
+  .stat-sub { font-size: 0.68rem; color: var(--muted); margin-top: 2px; }
 
   .progress-wrap { margin: 10px 0; display: none; }
   .progress-bar { height: 7px; background: #e5e7eb; border-radius: 99px; overflow: hidden; }
@@ -64,11 +66,13 @@
   /* Card Consolidado por Bairro/Jd */
   .bairro-summary-card { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 13px; margin-bottom: 12px; }
   .bairro-summary-card h3 { font-size: 0.9rem; font-weight: 800; color: #111827; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
-  .bairro-row { display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px solid #f3f4f6; font-size: 0.86rem; gap: 8px; }
+  .bairro-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #f3f4f6; font-size: 0.86rem; gap: 8px; }
   .bairro-row:last-child { border-bottom: none; padding-bottom: 0; }
   .bairro-name { font-weight: 700; color: #1f2937; }
-  .bairro-ceps { font-size: 0.73rem; color: var(--muted); font-family: monospace; }
-  .bairro-count { font-weight: 800; color: var(--primary-dark); background: #fff1ee; padding: 3px 9px; border-radius: 99px; font-size: 0.8rem; white-space: nowrap; }
+  .bairro-ceps { font-size: 0.73rem; color: var(--muted); font-family: monospace; margin-top: 2px; }
+  .bairro-right { text-align: right; flex-shrink: 0; }
+  .bairro-count { font-weight: 800; color: var(--primary-dark); background: #fff1ee; padding: 3px 9px; border-radius: 99px; font-size: 0.8rem; white-space: nowrap; display: inline-block; }
+  .bairro-stops { font-size: 0.72rem; font-weight: 700; color: #1d4ed8; margin-top: 3px; }
 
   .result-item { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 13px; margin-bottom: 10px; border-left: 5px solid var(--primary); }
   .res-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
@@ -81,6 +85,7 @@
   .pill { font-size: 0.77rem; font-weight: 600; padding: 4px 8px; border-radius: 6px; background: #f3f4f6; color: #374151; }
   .pill.dist { background: #eff6ff; color: #1d4ed8; }
   .pill.time { background: #f0fdf4; color: #15803d; }
+  .pill.stops { background: #fef3c7; color: #92400e; }
   .map-links { display: flex; gap: 6px; }
   .link-btn { text-decoration: none; font-size: 0.77rem; font-weight: 700; padding: 6px 10px; border-radius: 7px; display: inline-flex; align-items: center; gap: 4px; }
   .link-maps { background: #e0f2fe; color: #0369a1; }
@@ -90,14 +95,14 @@
   .route-all-box h3 { font-size: 0.92rem; margin-bottom: 4px; }
   .route-all-box p { font-size: 0.78rem; color: #cbd5e1; margin-bottom: 9px; }
   .btn-maps-full { background: #38bdf8; color: #082f49; width: 100%; text-decoration: none; font-weight: 800; }
-  .footer-note { text-align: center; font-size: 0.73rem; color: var(--muted); margin-top: 16px; line-height: 1.4; }
+  .footer-note { text-align: center; font-size: 0.73rem; color: var(--muted); margin-top: 16px; line-height: 1.45; }
 </style>
 </head>
 <body>
 
 <header>
   <h1>📦 Consultor de Rotas Shopee</h1>
-  <p>Leia print da tela ou cole a lista • Contagem exata por Bairro/Jd + Distância do Hub</p>
+  <p>Leia print ou cole a lista • Pacotes exatos, Paradas estimadas & Distância do Hub</p>
 </header>
 
 <div class="card">
@@ -121,7 +126,6 @@
     </div>
   </div>
 
-  <!-- Área simples de Print/Imagem -->
   <div class="ocr-box" id="ocrDropZone" onclick="document.getElementById('imgInput').click()">
     <input type="file" id="imgInput" accept="image/*" style="display:none" onchange="handleImageFile(this.files[0])">
     <div class="ocr-actions">
@@ -134,7 +138,7 @@
   </div>
 
   <textarea id="cepList" placeholder="Os CEPs lidos do print aparecem aqui, ou você pode colar direto o texto do WhatsApp/Shopee..."></textarea>
-  <button class="btn btn-primary" onclick="analyzeRoute()">🔍 Analisar Rota e Contar Pacotes</button>
+  <button class="btn btn-primary" onclick="analyzeRoute()">🔍 Analisar Rota, Pacotes e Paradas</button>
 
   <div class="progress-wrap" id="progressWrap">
     <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
@@ -149,22 +153,29 @@
     <div class="stat-box">
       <div class="stat-val" id="totalPkgs">0</div>
       <div class="stat-lbl">Total Pacotes</div>
+      <div class="stat-sub">Contagem 100% exata</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-val stops" id="estStops">--</div>
+      <div class="stat-lbl">Paradas Estimadas</div>
+      <div class="stat-sub">Média urbana (1,15–1,35 pct)</div>
     </div>
     <div class="stat-box">
       <div class="stat-val" id="totalAreas">0</div>
       <div class="stat-lbl">Bairros / Setores</div>
+      <div class="stat-sub">Agrupados por CEP</div>
     </div>
     <div class="stat-box">
       <div class="stat-val" id="avgDist">--</div>
       <div class="stat-lbl">Dist. Média Hub</div>
+      <div class="stat-sub">Trajeto por ruas</div>
     </div>
   </div>
 
-  <!-- Resumo agrupado diretamente por Bairro / Jardim -->
   <div class="bairro-summary-card" id="bairroSummaryCard">
     <h3>
-      <span>🏘️ Pacotes por Bairro / Jardim</span>
-      <span class="hint">Soma exata da lista</span>
+      <span>🏘️ Pacotes & Paradas por Bairro</span>
+      <span class="hint">Ordenado por volume</span>
     </h3>
     <div id="bairroSummaryList"></div>
   </div>
@@ -182,16 +193,16 @@
 </div>
 
 <div class="footer-note">
-  A contagem de pacotes é 100% exata pela repetição dos CEPs na lista.<br>
+  Pacotes = contagem exata da lista • Paradas = estimativa baseada em agrupamento residencial/condomínios.<br>
   Dados via BrasilAPI / ViaCEP • Distância real por ruas via OSRM.
 </div>
 
 <script>
-const EXAMPLE_LIST = "05551;05551;05551;05551;05544;05544;05544;05544;05544;05544;05544;05544;05525;05525;05525;05525;05525;05525;05525;05525;05525;05525;05549;05549;05549;05525;05525;05525;05544;05544;05544;05525;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05546;05546;05546;05546;05546;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05544;05545;05545;05545;05545;05545;05545;05545;05545;05545;05545;05545;05545;05545;05545;05545;05577";
+const EXAMPLE_LIST = "06753;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06753;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755;06755";
 
 let hubCoords = null;
 let lastWhatsAppSummary = "";
-const cepCache = JSON.parse(localStorage.getItem("shopee_cep_cache_v2") || "{}");
+const cepCache = JSON.parse(localStorage.getItem("shopee_cep_cache_v3") || "{}");
 
 window.addEventListener("DOMContentLoaded", () => {
   const savedHub = localStorage.getItem("shopee_hub_input");
@@ -206,7 +217,19 @@ window.addEventListener("DOMContentLoaded", () => {
   document.getElementById("cepList").value = EXAMPLE_LIST;
 });
 
-// Suporte a colar print direto da área de transferência (Ctrl+V / Colar imagem)
+function estimateStopsRange(pkgs) {
+  if (pkgs <= 0) return { min: 0, max: 0, text: "0" };
+  if (pkgs === 1) return { min: 1, max: 1, text: "1" };
+  // Quanto maior a concentração de pacotes no mesmo setor, maior a chance de múltiplos pacotes por parada/condomínio
+  const minStops = Math.max(1, Math.round(pkgs / 1.35));
+  const maxStops = Math.max(minStops, Math.round(pkgs / 1.15));
+  return {
+    min: minStops,
+    max: maxStops,
+    text: minStops === maxStops ? `~${minStops}` : `~${minStops} a ${maxStops}`
+  };
+}
+
 window.addEventListener("paste", (e) => {
   const items = e.clipboardData?.items;
   if (!items) return;
@@ -253,7 +276,6 @@ async function handleImageFile(file) {
     });
 
     const rawText = result.data.text || "";
-    // Extrai blocos numéricos de 5 a 8 dígitos (ex: 05544 ou 05544-000)
     const cleaned = rawText.replace(/(\d{5})\s*-\s*(\d{3})/g, "$1$2");
     const matches = cleaned.match(/\b\d{5,8}\b/g) || [];
     const prefixes = matches.map(m => m.slice(0, 5));
@@ -372,7 +394,7 @@ async function resolveHub() {
   const raw = document.getElementById("hubInput").value.trim();
   if (!raw) {
     hubCoords = null;
-    setHubStatus("Nenhum Hub informado. Mostrando bairros e contagem de pacotes.");
+    setHubStatus("Nenhum Hub informado. Mostrando bairros, pacotes e estimativa de paradas.");
     return null;
   }
 
@@ -458,7 +480,7 @@ async function lookupPrefix5(prefix5) {
   }
 
   cepCache[prefix5] = found;
-  localStorage.setItem("shopee_cep_cache_v2", JSON.stringify(cepCache));
+  localStorage.setItem("shopee_cep_cache_v3", JSON.stringify(cepCache));
   return found;
 }
 
@@ -494,7 +516,6 @@ async function getDrivingRoute(lat1, lon1, lat2, lon2) {
 
 async function analyzeRoute() {
   const text = document.getElementById("cepList").value;
-  // Normaliza CEPs com hífen (05544-000 -> 05544000) antes de separar
   const normalizedText = text.replace(/(\d{5})\s*-\s*(\d{3})/g, "$1$2");
   const tokens = normalizedText.split(/[^0-9]+/).filter(Boolean);
 
@@ -543,6 +564,7 @@ async function analyzeRoute() {
       prefix: p5,
       count: counts[p5],
       pctRoute: ((counts[p5] / validTotal) * 100).toFixed(0),
+      stopsEst: estimateStopsRange(counts[p5]),
       info,
       routeInfo
     });
@@ -556,7 +578,10 @@ function renderResults(results, validTotal, hub) {
   document.getElementById("summarySection").style.display = "block";
   document.getElementById("totalPkgs").textContent = validTotal;
 
-  // Agrupa resultados por Bairro/Jardim exato (caso dois prefixos caiam no mesmo bairro)
+  const totalStopsEst = estimateStopsRange(validTotal);
+  document.getElementById("estStops").textContent = totalStopsEst.text;
+
+  // Agrupa resultados por Bairro/Jardim
   const bairroMap = {};
   results.forEach(r => {
     const bName = r.info.bairro
@@ -585,6 +610,7 @@ function renderResults(results, validTotal, hub) {
   bairroListEl.innerHTML = "";
   bairrosSorted.forEach(b => {
     const pct = ((b.count / validTotal) * 100).toFixed(0);
+    const bStops = estimateStopsRange(b.count);
     const distTag = b.minKm !== null ? ` • 🚗 ${b.minKm.toFixed(1)} km (~${b.minTime} min)` : "";
     const row = document.createElement("div");
     row.className = "bairro-row";
@@ -593,7 +619,10 @@ function renderResults(results, validTotal, hub) {
         <div class="bairro-name">${b.name}</div>
         <div class="bairro-ceps">CEPs: ${b.prefixes.join(", ")}${distTag}</div>
       </div>
-      <span class="bairro-count">${b.count} pct (${pct}%)</span>
+      <div class="bairro-right">
+        <span class="bairro-count">${b.count} pct (${pct}%)</span>
+        <div class="bairro-stops">📍 ${bStops.text} paradas</div>
+      </div>
     `;
     bairroListEl.appendChild(row);
   });
@@ -601,13 +630,16 @@ function renderResults(results, validTotal, hub) {
   // Monta texto pronto para WhatsApp
   let wppLines = [
     `📦 *RESUMO DA ROTA SHOPEE*`,
-    `Total: *${validTotal} pacotes* em *${bairrosSorted.length} bairros*`
+    `• Pacotes: *${validTotal}* (exato)`,
+    `• Paradas est.: *${totalStopsEst.text} paradas*`,
+    `• Bairros/Setores: *${bairrosSorted.length}*`
   ];
   if (hub) wppLines.push(`🏭 Saída: ${hub.label}`);
   wppLines.push(``);
   bairrosSorted.forEach(b => {
-    const distTxt = b.minKm !== null ? ` (${b.minKm.toFixed(1)} km)` : "";
-    wppLines.push(`• *${b.count} pct* — ${b.name}${distTxt}`);
+    const bStops = estimateStopsRange(b.count);
+    const distTxt = b.minKm !== null ? ` • ${b.minKm.toFixed(1)} km` : "";
+    wppLines.push(`• *${b.count} pct* (${bStops.text} paradas) — ${b.name}${distTxt}`);
   });
   lastWhatsAppSummary = wppLines.join("\n");
 
@@ -642,7 +674,7 @@ function renderResults(results, validTotal, hub) {
   container.innerHTML = "";
 
   results.forEach(item => {
-    const { prefix, count, pctRoute, info, routeInfo } = item;
+    const { prefix, count, pctRoute, stopsEst, info, routeInfo } = item;
     const bairroTitle = info.bairro
       ? `${info.bairro} (${info.cidade}/${info.uf})`
       : info.cidade
@@ -662,15 +694,13 @@ function renderResults(results, validTotal, hub) {
       ? `https://www.google.com/maps/dir/?api=1&origin=${hub.lat},${hub.lon}&destination=${info.lat && info.lon ? `${info.lat},${info.lon}` : queryMaps}&travelmode=driving`
       : `https://www.google.com/maps/dir/?api=1&destination=${queryMaps}&travelmode=driving`;
 
-    let pillsHtml = "";
+    let pillsHtml = `<span class="pill stops">📍 ${stopsEst.text} paradas</span>`;
     if (routeInfo) {
       const approxTag = routeInfo.isRoad ? "" : "~";
-      pillsHtml = `
+      pillsHtml += `
         <span class="pill dist">🚗 ${approxTag}${routeInfo.km.toFixed(1)} km</span>
         <span class="pill time">⏱️ ${approxTag}${routeInfo.min} min</span>
       `;
-    } else {
-      pillsHtml = `<span class="pill">Informe o Hub acima para ver km/tempo</span>`;
     }
 
     const card = document.createElement("div");
