@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Consultor de Rotas Shopee v7 - Regra Fixa Grande SP, Alertas & Print</title>
+<title>Consultor de Rotas Shopee v8 - Regra Fixa Grande SP, Alertas & Print</title>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <style>
   :root {
@@ -45,28 +45,23 @@
   .btn-whatsapp { background: #25d366; color: #052e16; width: 100%; margin-bottom: 12px; font-weight: 800; padding: 12px; box-shadow: 0 3px 10px rgba(37,211,102,0.25); }
   .btn-whatsapp.copied { background: #128c7e; color: #fff; }
 
-  /* Switch Regra Fixa Grande SP */
   .gsp-rule-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 9px; padding: 8px 10px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; font-size: 0.78rem; color: #1e3a8a; }
   .gsp-rule-bar label { display: flex; align-items: center; gap: 7px; font-weight: 700; cursor: pointer; }
   .gsp-rule-bar input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--info); cursor: pointer; }
 
-  /* Painel de Configuração de Áreas de Risco */
   .risk-config-panel { display: none; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--danger-border); }
   .risk-config-panel textarea { min-height: 62px; font-family: inherit; font-size: 0.84rem; border-color: var(--danger-border); }
   .risk-save-row { display: flex; justify-content: space-between; align-items: center; margin-top: 7px; gap: 8px; }
   .btn-save-risk { background: var(--danger); color: #fff; font-size: 0.8rem; padding: 7px 12px; }
 
-  /* Banner de Correção Automática */
   .fix-banner { background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; font-size: 0.81rem; color: #1e3a8a; display: none; }
   .fix-banner strong { color: #1d4ed8; }
 
-  /* Banner de Alerta no Resultado */
   .risk-banner { background: var(--danger-bg); border: 2px solid #f87171; border-radius: 12px; padding: 13px; margin-bottom: 12px; color: #7f1d1d; display: none; }
   .risk-banner-title { font-size: 0.94rem; font-weight: 800; display: flex; align-items: center; gap: 6px; color: #b91c1c; margin-bottom: 6px; }
   .risk-banner-list { font-size: 0.83rem; line-height: 1.45; padding-left: 18px; }
   .risk-banner-list li { margin-bottom: 3px; }
 
-  /* Área de Print / Imagem */
   .ocr-box { border: 2px dashed #cbd5e1; border-radius: 10px; padding: 11px; text-align: center; background: #f8fafc; margin-bottom: 10px; cursor: pointer; transition: border-color 0.2s, background 0.2s; }
   .ocr-box:hover { border-color: var(--primary); background: #fff7f5; }
   .ocr-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
@@ -79,19 +74,17 @@
   .hub-status.ok { background: #ecfdf5; color: #065f46; border-left-color: var(--success); }
   .hub-status.err { background: #fef2f2; color: #991b1b; border-left-color: #ef4444; }
 
-  .stats-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 12px; }
-  .stat-box { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 8px; text-align: center; }
-  .stat-val { font-size: 1.18rem; font-weight: 800; color: var(--primary); }
-  .stat-val.stops { color: #1d4ed8; }
-  .stat-lbl { font-size: 0.7rem; color: var(--muted); font-weight: 700; text-transform: uppercase; margin-top: 2px; }
-  .stat-sub { font-size: 0.68rem; color: var(--muted); margin-top: 2px; }
+  .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+  .stat-box { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 6px; text-align: center; }
+  .stat-val { font-size: 1.15rem; font-weight: 800; color: var(--primary); }
+  .stat-lbl { font-size: 0.69rem; color: var(--muted); font-weight: 700; text-transform: uppercase; margin-top: 2px; }
+  .stat-sub { font-size: 0.67rem; color: var(--muted); margin-top: 2px; }
 
   .progress-wrap { margin: 10px 0; display: none; }
   .progress-bar { height: 7px; background: #e5e7eb; border-radius: 99px; overflow: hidden; }
   .progress-fill { height: 100%; background: var(--primary); width: 0%; transition: width 0.25s; }
   .progress-text { font-size: 0.78rem; color: var(--muted); margin-top: 4px; text-align: center; }
 
-  /* Card Consolidado por Bairro/Jd */
   .bairro-summary-card { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 13px; margin-bottom: 12px; }
   .bairro-summary-card h3 { font-size: 0.9rem; font-weight: 800; color: #111827; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
   .bairro-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #f3f4f6; font-size: 0.86rem; gap: 8px; }
@@ -100,8 +93,7 @@
   .bairro-name { font-weight: 700; color: #1f2937; }
   .bairro-ceps { font-size: 0.73rem; color: var(--muted); font-family: monospace; margin-top: 2px; }
   .bairro-right { text-align: right; flex-shrink: 0; }
-  .bairro-count { font-weight: 800; color: var(--primary-dark); background: #fff1ee; padding: 3px 9px; border-radius: 99px; font-size: 0.8rem; white-space: nowrap; display: inline-block; }
-  .bairro-stops { font-size: 0.72rem; font-weight: 700; color: #1d4ed8; margin-top: 3px; }
+  .bairro-count { font-weight: 800; color: var(--primary-dark); background: #fff1ee; padding: 4px 10px; border-radius: 99px; font-size: 0.8rem; white-space: nowrap; display: inline-block; }
 
   .result-item { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 13px; margin-bottom: 10px; border-left: 5px solid var(--primary); }
   .result-item.risk-card { border-left-color: var(--danger); background: #fffafa; border-color: var(--danger-border); }
@@ -120,7 +112,6 @@
   .pill { font-size: 0.77rem; font-weight: 600; padding: 4px 8px; border-radius: 6px; background: #f3f4f6; color: #374151; }
   .pill.dist { background: #eff6ff; color: #1d4ed8; }
   .pill.time { background: #f0fdf4; color: #15803d; }
-  .pill.stops { background: #fef3c7; color: #92400e; }
   .map-links { display: flex; gap: 6px; }
   .link-btn { text-decoration: none; font-size: 0.77rem; font-weight: 700; padding: 6px 10px; border-radius: 7px; display: inline-flex; align-items: center; gap: 4px; }
   .link-maps { background: #e0f2fe; color: #0369a1; }
@@ -137,7 +128,7 @@
 
 <header>
   <h1>📦 Consultor de Rotas Shopee</h1>
-  <p>Regra Fixa Grande SP (01xxx–09xxx) • Print OCR • Alertas & Paradas</p>
+  <p>Regra Fixa Grande SP (01xxx–09xxx) • Print OCR & Alertas</p>
 </header>
 
 <div class="card">
@@ -200,7 +191,7 @@
     <span class="hint">Corrige 67530 → 06753 mesmo sozinho</span>
   </div>
 
-  <button class="btn btn-primary" onclick="analyzeRoute()">🔍 Analisar Rota, Riscos e Paradas</button>
+  <button class="btn btn-primary" onclick="analyzeRoute()">🔍 Analisar Rota e Alertas</button>
 
   <div class="progress-wrap" id="progressWrap">
     <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
@@ -220,14 +211,9 @@
 
   <div class="stats-grid">
     <div class="stat-box">
-      <div class="stat-val" id="totalPkgs">0</div>
-      <div class="stat-lbl">Total Pacotes</div>
-      <div class="stat-sub">Contagem 100% exata</div>
-    </div>
-    <div class="stat-box">
-      <div class="stat-val stops" id="estStops">--</div>
-      <div class="stat-lbl">Paradas Estimadas</div>
-      <div class="stat-sub">Média urbana (1,15–1,35 pct)</div>
+      <div class="stat-val" id="totalCeps">0</div>
+      <div class="stat-lbl">CEPs na Lista</div>
+      <div class="stat-sub">Prévia da rota</div>
     </div>
     <div class="stat-box">
       <div class="stat-val" id="totalAreas">0</div>
@@ -243,7 +229,7 @@
 
   <div class="bairro-summary-card" id="bairroSummaryCard">
     <h3>
-      <span>🏘️ Pacotes & Paradas por Bairro</span>
+      <span>🏘️ Distribuição de CEPs por Bairro</span>
       <span class="hint">Ordenado por volume</span>
     </h3>
     <div id="bairroSummaryList"></div>
@@ -274,7 +260,7 @@ const DEFAULT_RISKS = "05542, 05577, Jardim Olympia, Promorar";
 let hubCoords = null;
 let lastWhatsAppSummary = "";
 let hasAnalyzedCurrentInput = false;
-const cepCache = JSON.parse(localStorage.getItem("shopee_cep_cache_v7") || "{}");
+const cepCache = JSON.parse(localStorage.getItem("shopee_cep_cache_v8") || "{}");
 
 window.addEventListener("DOMContentLoaded", () => {
   const savedHub = localStorage.getItem("shopee_hub_input");
@@ -296,11 +282,9 @@ window.addEventListener("DOMContentLoaded", () => {
   document.getElementById("riskListInput").value = savedRisks !== null ? savedRisks : DEFAULT_RISKS;
   updateRiskBadge();
 
-  // Inicia o campo vazio para colar direto sem precisar clicar em Limpar
   const cepArea = document.getElementById("cepList");
   cepArea.value = "";
 
-  // Se já existe uma consulta analisada na tela e o usuário colar novo texto no campo, substitui a lista antiga em vez de somar
   cepArea.addEventListener("paste", (e) => {
     const pastedText = e.clipboardData?.getData("text");
     if (pastedText && hasAnalyzedCurrentInput) {
@@ -405,18 +389,6 @@ function checkRiskStatus(prefix, info) {
   }
 
   return { level: "none", reason: "" };
-}
-
-function estimateStopsRange(pkgs) {
-  if (pkgs <= 0) return { min: 0, max: 0, text: "0" };
-  if (pkgs === 1) return { min: 1, max: 1, text: "1" };
-  const minStops = Math.max(1, Math.round(pkgs / 1.35));
-  const maxStops = Math.max(minStops, Math.round(pkgs / 1.15));
-  return {
-    min: minStops,
-    max: maxStops,
-    text: minStops === maxStops ? `~${minStops}` : `~${minStops} a ${maxStops}`
-  };
 }
 
 function parseAndFixCepTokens(rawText) {
@@ -642,7 +614,7 @@ async function resolveHub() {
   const raw = document.getElementById("hubInput").value.trim();
   if (!raw) {
     hubCoords = null;
-    setHubStatus("Nenhum Hub informado. Mostrando bairros, alertas e estimativa de paradas.");
+    setHubStatus("Nenhum Hub informado. Mostrando bairros e alertas.");
     return null;
   }
 
@@ -728,7 +700,7 @@ async function lookupPrefix5(prefix5) {
   }
 
   cepCache[prefix5] = found;
-  localStorage.setItem("shopee_cep_cache_v7", JSON.stringify(cepCache));
+  localStorage.setItem("shopee_cep_cache_v8", JSON.stringify(cepCache));
   return found;
 }
 
@@ -805,7 +777,6 @@ async function analyzeRoute() {
       prefix: p5,
       count: counts[p5],
       pctRoute: ((counts[p5] / validTotal) * 100).toFixed(0),
-      stopsEst: estimateStopsRange(counts[p5]),
       info,
       routeInfo,
       risk
@@ -819,12 +790,8 @@ async function analyzeRoute() {
 
 function renderResults(results, validTotal, hub, autoFixes) {
   document.getElementById("summarySection").style.display = "block";
-  document.getElementById("totalPkgs").textContent = validTotal;
+  document.getElementById("totalCeps").textContent = validTotal;
 
-  const totalStopsEst = estimateStopsRange(validTotal);
-  document.getElementById("estStops").textContent = totalStopsEst.text;
-
-  // Banner de Correção Automática de Zeros
   const fixBanner = document.getElementById("fixBanner");
   const fixEntries = Object.entries(autoFixes || {});
   if (fixEntries.length > 0) {
@@ -835,7 +802,6 @@ function renderResults(results, validTotal, hub, autoFixes) {
     fixBanner.style.display = "none";
   }
 
-  // Banner de Áreas de Risco / Atenção
   const riskItems = results.filter(r => r.risk.level !== "none");
   const riskBanner = document.getElementById("riskBanner");
   const riskBannerList = document.getElementById("riskBannerList");
@@ -846,14 +812,13 @@ function renderResults(results, validTotal, hub, autoFixes) {
     riskItems.forEach(r => {
       const li = document.createElement("li");
       const labelBairro = r.info.bairro || `Setor ${r.prefix}`;
-      li.innerHTML = `<strong>${r.count} pacote${r.count > 1 ? "s" : ""} (${r.pctRoute}%)</strong> em <strong>${labelBairro} (${r.prefix}-XXX)</strong> — ${r.risk.reason}`;
+      li.innerHTML = `<strong>${r.count} CEP${r.count > 1 ? "s" : ""} (${r.pctRoute}%)</strong> em <strong>${labelBairro} (${r.prefix}-XXX)</strong> — ${r.risk.reason}`;
       riskBannerList.appendChild(li);
     });
   } else {
     riskBanner.style.display = "none";
   }
 
-  // Agrupa resultados por Bairro/Jardim
   const bairroMap = {};
   results.forEach(r => {
     const bName = r.info.bairro
@@ -883,7 +848,6 @@ function renderResults(results, validTotal, hub, autoFixes) {
   bairroListEl.innerHTML = "";
   bairrosSorted.forEach(b => {
     const pct = ((b.count / validTotal) * 100).toFixed(0);
-    const bStops = estimateStopsRange(b.count);
     const distTag = b.minKm !== null ? ` • 🚗 ${b.minKm.toFixed(1)} km (~${b.minTime} min)` : "";
     const riskBadge = b.hasRisk ? ` <span class="risk-tag high">⚠️ ALERTA</span>` : "";
     const row = document.createElement("div");
@@ -891,34 +855,31 @@ function renderResults(results, validTotal, hub, autoFixes) {
     row.innerHTML = `
       <div>
         <div class="bairro-name">${b.name}${riskBadge}</div>
-        <div class="bairro-ceps">CEPs: ${b.prefixes.join(", ")}${distTag}</div>
+        <div class="bairro-ceps">Prefixos: ${b.prefixes.join(", ")}${distTag}</div>
       </div>
       <div class="bairro-right">
-        <span class="bairro-count">${b.count} pct (${pct}%)</span>
-        <div class="bairro-stops">📍 ${bStops.text} paradas</div>
+        <span class="bairro-count">${b.count} CEP${b.count > 1 ? "s" : ""} (${pct}%)</span>
       </div>
     `;
     bairroListEl.appendChild(row);
   });
 
-  // Monta texto pronto para WhatsApp
   let wppLines = [
-    `📦 *RESUMO DA ROTA SHOPEE*`,
-    `• Pacotes: *${validTotal}* (exato)`,
-    `• Paradas est.: *${totalStopsEst.text} paradas*`,
+    `📦 *PRÉVIA DA ROTA SHOPEE*`,
+    `• CEPs na lista: *${validTotal}*`,
     `• Bairros/Setores: *${bairrosSorted.length}*`
   ];
   if (riskItems.length > 0) {
-    const riskTotalPkgs = riskItems.reduce((acc, r) => acc + r.count, 0);
-    wppLines.push(`⚠️ *Áreas de Atenção:* ${riskTotalPkgs} pacotes`);
+    const riskTotalCeps = riskItems.reduce((acc, r) => acc + r.count, 0);
+    wppLines.push(`⚠️ *Áreas de Atenção:* ${riskTotalCeps} CEPs`);
   }
   if (hub) wppLines.push(`🏭 Saída: ${hub.label}`);
   wppLines.push(``);
   bairrosSorted.forEach(b => {
-    const bStops = estimateStopsRange(b.count);
+    const pct = ((b.count / validTotal) * 100).toFixed(0);
     const distTxt = b.minKm !== null ? ` • ${b.minKm.toFixed(1)} km` : "";
     const warnPrefix = b.hasRisk ? `⚠️ ` : `• `;
-    wppLines.push(`${warnPrefix}*${b.count} pct* (${bStops.text} paradas) — ${b.name}${distTxt}`);
+    wppLines.push(`${warnPrefix}*${b.count} CEPs* (${pct}%) — ${b.name}${distTxt}`);
   });
   lastWhatsAppSummary = wppLines.join("\n");
 
@@ -952,7 +913,7 @@ function renderResults(results, validTotal, hub, autoFixes) {
   container.innerHTML = "";
 
   results.forEach(item => {
-    const { prefix, count, pctRoute, stopsEst, info, routeInfo, risk } = item;
+    const { prefix, count, pctRoute, info, routeInfo, risk } = item;
     const bairroTitle = info.bairro
       ? `${info.bairro} (${info.cidade}/${info.uf})`
       : info.cidade
@@ -972,13 +933,15 @@ function renderResults(results, validTotal, hub, autoFixes) {
       ? `https://www.google.com/maps/dir/?api=1&origin=${hub.lat},${hub.lon}&destination=${info.lat && info.lon ? `${info.lat},${info.lon}` : queryMaps}&travelmode=driving`
       : `https://www.google.com/maps/dir/?api=1&destination=${queryMaps}&travelmode=driving`;
 
-    let pillsHtml = `<span class="pill stops">📍 ${stopsEst.text} paradas</span>`;
+    let pillsHtml = "";
     if (routeInfo) {
       const approxTag = routeInfo.isRoad ? "" : "~";
-      pillsHtml += `
+      pillsHtml = `
         <span class="pill dist">🚗 ${approxTag}${routeInfo.km.toFixed(1)} km</span>
         <span class="pill time">⏱️ ${approxTag}${routeInfo.min} min</span>
       `;
+    } else {
+      pillsHtml = `<span class="pill">Faixa ${prefix}-000</span>`;
     }
 
     let cardClass = "result-item";
@@ -996,7 +959,7 @@ function renderResults(results, validTotal, hub, autoFixes) {
     card.innerHTML = `
       <div class="res-top">
         <div><span class="cep-badge">${prefix}-XXX</span>${riskBadgeHtml}</div>
-        <span class="pkg-badge">${count} pacote${count > 1 ? "s" : ""} (${pctRoute}%)</span>
+        <span class="pkg-badge">${count} CEP${count > 1 ? "s" : ""} (${pctRoute}%)</span>
       </div>
       <div class="res-bairro">${bairroTitle}</div>
       <div class="res-rua">${ruaSub}${risk.reason ? ` • <strong style="color:#b91c1c;">${risk.reason}</strong>` : ""}</div>
