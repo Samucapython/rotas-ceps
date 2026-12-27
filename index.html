@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Consultor de Rotas Shopee v8 - Regra Fixa Grande SP, Alertas & Print</title>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <style>
   :root {
     --primary: #ee4d2d;
@@ -116,6 +118,13 @@
   .link-btn { text-decoration: none; font-size: 0.77rem; font-weight: 700; padding: 6px 10px; border-radius: 7px; display: inline-flex; align-items: center; gap: 4px; }
   .link-maps { background: #e0f2fe; color: #0369a1; }
   .link-route { background: #dcfce7; color: #15803d; }
+
+  .sectors-map-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 13px; margin-bottom: 12px; display: none; }
+  .sectors-map-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  .sectors-map-header h3 { font-size: 0.92rem; font-weight: 800; color: #111827; }
+  .btn-sectors-map { background: #0f172a; color: #fff; font-size: 0.82rem; padding: 8px 12px; }
+  #sectorsMapBox { display: none; height: 320px; width: 100%; border-radius: 10px; overflow: hidden; border: 1px solid #1e293b; margin-top: 8px; }
+  .sectors-map-note { font-size: 0.73rem; color: var(--muted); margin-top: 6px; display: none; }
 
   .route-all-box { background: #1e293b; color: #fff; border-radius: 12px; padding: 13px; margin-bottom: 12px; display: none; }
   .route-all-box h3 { font-size: 0.92rem; margin-bottom: 4px; }
@@ -235,6 +244,15 @@
     <div id="bairroSummaryList"></div>
   </div>
 
+  <div class="sectors-map-card" id="sectorsMapCard">
+    <div class="sectors-map-header">
+      <h3>🗺️ Mapa de Setores da Lista</h3>
+      <button class="btn btn-sectors-map" id="btnToggleSectorsMap" onclick="toggleSectorsMap()">Ver todos os setores no mapa</button>
+    </div>
+    <div id="sectorsMapBox"></div>
+    <div class="sectors-map-note" id="sectorsMapNote"></div>
+  </div>
+
   <div class="route-all-box" id="routeAllBox">
     <h3>🗺️ Ver Todas as Regiões no Mapa</h3>
     <p>Traça a rota no Google Maps saindo do Hub e passando pelos bairros desta lista.</p>
@@ -260,6 +278,10 @@ const DEFAULT_RISKS = "05542, 05577, Jardim Olympia, Promorar";
 let hubCoords = null;
 let lastWhatsAppSummary = "";
 let hasAnalyzedCurrentInput = false;
+let sectorsMapInstance = null;
+let sectorsMapLayerGroup = null;
+let latestMapResults = [];
+let sectorsMapOpen = false;
 const cepCache = JSON.parse(localStorage.getItem("shopee_cep_cache_v8") || "{}");
 
 window.addEventListener("DOMContentLoaded", () => {
@@ -292,6 +314,7 @@ window.addEventListener("DOMContentLoaded", () => {
       cepArea.value = pastedText.trim();
       hasAnalyzedCurrentInput = false;
       document.getElementById("ocrPreviewWrap").style.display = "none";
+      prepareSectorsMapOption([]);
     }
   });
 });
@@ -527,6 +550,7 @@ function clearList() {
   cepArea.value = "";
   document.getElementById("ocrPreviewWrap").style.display = "none";
   document.getElementById("summarySection").style.display = "none";
+  prepareSectorsMapOption([]);
   hasAnalyzedCurrentInput = false;
   cepArea.focus();
 }
@@ -788,6 +812,150 @@ async function analyzeRoute() {
   renderResults(results, validTotal, hub, autoFixes);
 }
 
+function prepareSectorsMapOption(results) {
+  latestMapResults = results || [];
+  const card = document.getElementById("sectorsMapCard");
+  const box = document.getElementById("sectorsMapBox");
+  const note = document.getElementById("sectorsMapNote");
+  const btn = document.getElementById("btnToggleSectorsMap");
+
+  sectorsMapOpen = false;
+  box.style.display = "none";
+  note.style.display = "none";
+  btn.textContent = "Ver todos os setores no mapa";
+
+  if (!latestMapResults.length) {
+    card.style.display = "none";
+    return;
+  }
+  card.style.display = "block";
+}
+
+function toggleSectorsMap() {
+  const box = document.getElementById("sectorsMapBox");
+  const note = document.getElementById("sectorsMapNote");
+  const btn = document.getElementById("btnToggleSectorsMap");
+
+  if (sectorsMapOpen) {
+    sectorsMapOpen = false;
+    box.style.display = "none";
+    note.style.display = "none";
+    btn.textContent = "Ver todos os setores no mapa";
+    return;
+  }
+
+  sectorsMapOpen = true;
+  box.style.display = "block";
+  note.style.display = "block";
+  btn.textContent = "Ocultar mapa de setores";
+  renderSectorsMap(latestMapResults);
+}
+
+function computeConvexHull(points) {
+  if (points.length < 3) return points;
+  const sorted = points.slice().sort((a, b) => a[0] === b[0] ? a[1] - b[1] : a[0] - b[0]);
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower = [];
+  for (const p of sorted) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
+    lower.push(p);
+  }
+  const upper = [];
+  for (let i = sorted.length - 1; i >= 0; i--) {
+    const p = sorted[i];
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
+    upper.push(p);
+  }
+  upper.pop();
+  lower.pop();
+  return lower.concat(upper);
+}
+
+function renderSectorsMap(results) {
+  const note = document.getElementById("sectorsMapNote");
+  if (typeof L === "undefined") {
+    note.textContent = "Mapa indisponível no momento (verifique a conexão com a internet).";
+    return;
+  }
+
+  if (!sectorsMapInstance) {
+    sectorsMapInstance = L.map("sectorsMapBox", { zoomControl: true });
+    L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
+      attribution: "&copy; OpenStreetMap &copy; CARTO",
+      maxZoom: 19
+    }).addTo(sectorsMapInstance);
+    sectorsMapLayerGroup = L.layerGroup().addTo(sectorsMapInstance);
+  }
+
+  sectorsMapLayerGroup.clearLayers();
+
+  const validPoints = results.filter(r => r.info && typeof r.info.lat === "number" && typeof r.info.lon === "number" && !Number.isNaN(r.info.lat) && !Number.isNaN(r.info.lon));
+  if (!validPoints.length) {
+    note.textContent = "Não foi possível obter coordenadas geográficas para os setores desta lista.";
+    return;
+  }
+
+  const bounds = [];
+  const coordsList = [];
+
+  validPoints.forEach(item => {
+    const lat = item.info.lat;
+    const lon = item.info.lon;
+    coordsList.push([lat, lon]);
+    bounds.push([lat, lon]);
+
+    const isRisk = item.risk && item.risk.level === "high";
+    const color = isRisk ? "#ef4444" : "#fb7185";
+
+    L.circleMarker([lat, lon], {
+      radius: Math.min(18, Math.max(8, 7 + Math.sqrt(item.count) * 1.4)),
+      color: "#fecdd3",
+      weight: 2,
+      fillColor: color,
+      fillOpacity: 0.72
+    })
+      .bindPopup(`<strong>${item.prefix}-XXX</strong><br>${item.info.bairro || "Setor"}<br>${item.count} CEP${item.count > 1 ? "s" : ""} (${item.pctRoute}%)`)
+      .addTo(sectorsMapLayerGroup);
+  });
+
+  if (coordsList.length >= 3) {
+    const hull = computeConvexHull(coordsList);
+    L.polygon(hull, {
+      color: "#fda4af",
+      weight: 2,
+      fillColor: "#fb7185",
+      fillOpacity: 0.16
+    }).addTo(sectorsMapLayerGroup);
+  } else if (coordsList.length === 2) {
+    L.polyline(coordsList, { color: "#fda4af", weight: 2, dashArray: "6,6" }).addTo(sectorsMapLayerGroup);
+  }
+
+  if (hubCoords && typeof hubCoords.lat === "number" && typeof hubCoords.lon === "number") {
+    bounds.push([hubCoords.lat, hubCoords.lon]);
+    L.circleMarker([hubCoords.lat, hubCoords.lon], {
+      radius: 7,
+      color: "#ffffff",
+      weight: 2,
+      fillColor: "#ee4d2d",
+      fillOpacity: 1
+    }).bindPopup(`<strong>Hub:</strong> ${hubCoords.label}`).addTo(sectorsMapLayerGroup);
+  }
+
+  setTimeout(() => {
+    sectorsMapInstance.invalidateSize();
+    if (bounds.length === 1) {
+      sectorsMapInstance.setView(bounds[0], 14);
+    } else {
+      sectorsMapInstance.fitBounds(bounds, { padding: [28, 28] });
+    }
+  }, 60);
+
+  const missingCount = results.length - validPoints.length;
+  note.textContent = missingCount > 0
+    ? `Exibindo ${validPoints.length} de ${results.length} setores com coordenadas. Toque nos pinos para ver detalhes.`
+    : `Exibindo todos os ${validPoints.length} setores da lista. Toque nos pinos para ver detalhes.`;
+}
+
 function renderResults(results, validTotal, hub, autoFixes) {
   document.getElementById("summarySection").style.display = "block";
   document.getElementById("totalCeps").textContent = validTotal;
@@ -863,6 +1031,8 @@ function renderResults(results, validTotal, hub, autoFixes) {
     `;
     bairroListEl.appendChild(row);
   });
+
+  prepareSectorsMapOption(results);
 
   let wppLines = [
     `📦 *PRÉVIA DA ROTA SHOPEE*`,
