@@ -159,8 +159,8 @@
     pointer-events: none;
   }
   .sector-label.leaflet-tooltip::before { display: none; }
-  .sector-label-title { font-size: 0.86rem; font-weight: 800; line-height: 1.15; white-space: nowrap; }
-  .sector-label-sub { font-size: 0.72rem; font-weight: 600; color: #e2e8f0; line-height: 1.2; white-space: nowrap; }
+  .sector-label-title { font-size: 0.84rem; font-weight: 800; line-height: 1.15; white-space: nowrap; }
+  .sector-label-sub { font-size: 0.7rem; font-weight: 600; color: #e2e8f0; line-height: 1.2; white-space: nowrap; }
   .sectors-map-note { font-size: 0.73rem; color: var(--muted); margin-top: 6px; display: none; }
 
   .route-all-box { background: #1e293b; color: #fff; border-radius: 12px; padding: 13px; margin-bottom: 12px; display: none; }
@@ -889,6 +889,20 @@ function toggleSectorsMap() {
   renderSectorsMap(latestMapResults);
 }
 
+function isWithinGrandeSP(lat, lon) {
+  return typeof lat === "number" && typeof lon === "number" &&
+    !Number.isNaN(lat) && !Number.isNaN(lon) &&
+    lat >= -24.15 && lat <= -23.15 &&
+    lon >= -47.25 && lon <= -46.15;
+}
+
+function isBoundsReasonableForSector(bounds) {
+  if (!bounds || !bounds.isValid || !bounds.isValid()) return false;
+  const dLat = Math.abs(bounds.getNorth() - bounds.getSouth());
+  const dLon = Math.abs(bounds.getEast() - bounds.getWest());
+  return dLat <= 0.14 && dLon <= 0.18;
+}
+
 function computeConvexHull(points) {
   if (points.length < 3) return points;
   const sorted = points.slice().sort((a, b) => a[0] === b[0] ? a[1] - b[1] : a[0] - b[0]);
@@ -917,23 +931,38 @@ async function fetchSectorBoundary(sector) {
   const key = `${bairro}|${cidade}|${uf}|${firstPrefix}`;
   if (sectorGeoCache[key]) return sectorGeoCache[key];
 
-  const queries = [];
-  if (bairro && cidade && uf) queries.push(`${bairro}, ${cidade}, ${uf}, Brasil`);
-  if (bairro && cidade) queries.push(`${bairro}, ${cidade}`);
-  if (firstPrefix) queries.push(`CEP ${firstPrefix}-000, Brasil`);
+  const fallbackCoord = isWithinGrandeSP(sector.lat, sector.lon)
+    ? { lat: sector.lat, lon: sector.lon, geojson: null }
+    : null;
 
-  let bestPoint = null;
+  const queries = [];
+  if (bairro && cidade) queries.push(`${bairro}, ${cidade}, SP, Brasil`);
+  if (bairro) queries.push(`${bairro}, São Paulo, SP, Brasil`);
+  if (firstPrefix) queries.push(`CEP ${firstPrefix}-000, SP, Brasil`);
+
+  let bestPoint = fallbackCoord;
+  const viewbox = "-47.25,-23.15,-46.15,-24.15";
+
   for (const q of queries) {
     try {
-      const url = `https://nominatim.openstreetmap.org/search?format=json&limit=3&polygon_geojson=1&countrycodes=br&q=${encodeURIComponent(q)}`;
+      const url = `https://nominatim.openstreetmap.org/search?format=json&limit=4&polygon_geojson=1&countrycodes=br&viewbox=${viewbox}&bounded=1&q=${encodeURIComponent(q)}`;
       const r = await fetch(url, { headers: { "Accept-Language": "pt-BR" } });
       if (r.ok) {
         const arr = await r.json();
         if (arr && arr.length > 0) {
-          if (!bestPoint) {
-            bestPoint = { lat: parseFloat(arr[0].lat), lon: parseFloat(arr[0].lon), geojson: null };
+          const validHits = arr.filter(h => isWithinGrandeSP(parseFloat(h.lat), parseFloat(h.lon)));
+          if (!bestPoint && validHits.length > 0) {
+            bestPoint = { lat: parseFloat(validHits[0].lat), lon: parseFloat(validHits[0].lon), geojson: null };
           }
-          const polyHit = arr.find(h => h.geojson && (h.geojson.type === "Polygon" || h.geojson.type === "MultiPolygon"));
+          const polyHit = validHits.find(h => {
+            if (!h.geojson || (h.geojson.type !== "Polygon" && h.geojson.type !== "MultiPolygon")) return false;
+            try {
+              const testLayer = L.geoJSON(h.geojson);
+              return isBoundsReasonableForSector(testLayer.getBounds());
+            } catch (e) {
+              return false;
+            }
+          });
           if (polyHit) {
             const res = { lat: parseFloat(polyHit.lat), lon: parseFloat(polyHit.lon), geojson: polyHit.geojson };
             sectorGeoCache[key] = res;
@@ -949,12 +978,6 @@ async function fetchSectorBoundary(sector) {
     return bestPoint;
   }
 
-  if (typeof sector.lat === "number" && typeof sector.lon === "number") {
-    const res = { lat: sector.lat, lon: sector.lon, geojson: null };
-    sectorGeoCache[key] = res;
-    return res;
-  }
-
   return null;
 }
 
@@ -963,8 +986,8 @@ function buildOrganicSectorPolygon(lat, lon, seedStr, radiusScale = 1) {
   for (let i = 0; i < seedStr.length; i++) seed = (seed * 31 + seedStr.charCodeAt(i)) % 997;
   const pts = [];
   const count = 16;
-  const baseRadiusLat = 0.0046 * radiusScale;
-  const baseRadiusLon = 0.0052 * radiusScale;
+  const baseRadiusLat = 0.0042 * radiusScale;
+  const baseRadiusLon = 0.0048 * radiusScale;
   for (let i = 0; i < count; i++) {
     const angle = (Math.PI * 2 * i) / count;
     const wobble = 0.80 + 0.28 * Math.sin(angle * 3 + seed) + 0.12 * Math.cos(angle * 5 - seed);
@@ -1041,11 +1064,15 @@ async function renderSectorsMap(results) {
       boundary = await fetchSectorBoundary(sector);
     } catch (e) {}
 
-    let lat = boundary && !Number.isNaN(boundary.lat) ? boundary.lat : sector.lat;
-    let lon = boundary && !Number.isNaN(boundary.lon) ? boundary.lon : sector.lon;
+    let lat = boundary && isWithinGrandeSP(boundary.lat, boundary.lon)
+      ? boundary.lat
+      : (isWithinGrandeSP(sector.lat, sector.lon) ? sector.lat : null);
+    let lon = boundary && isWithinGrandeSP(boundary.lat, boundary.lon)
+      ? boundary.lon
+      : (isWithinGrandeSP(sector.lat, sector.lon) ? sector.lon : null);
     const geojson = boundary ? boundary.geojson : null;
 
-    if (lat === null || lon === null || Number.isNaN(lat) || Number.isNaN(lon)) continue;
+    if (lat === null || lon === null) continue;
 
     let dupCount = 0;
     for (const pc of placedCoords) {
@@ -1074,9 +1101,10 @@ async function renderSectorsMap(results) {
             fillColor: fillColor,
             fillOpacity: 0.24
           }
-        }).addTo(sectorsMapLayerGroup);
+        });
         const b = polyLayer.getBounds();
-        if (b && b.isValid()) {
+        if (isBoundsReasonableForSector(b)) {
+          polyLayer.addTo(sectorsMapLayerGroup);
           allBounds.push(b);
           clusterPoints.push([b.getNorth(), b.getWest()], [b.getNorth(), b.getEast()], [b.getSouth(), b.getWest()], [b.getSouth(), b.getEast()]);
           drewRealPoly = true;
@@ -1108,27 +1136,38 @@ async function renderSectorsMap(results) {
       : `${sector.prefixes.length} prefixos`;
     const subLabel = `${prefixTxt} • ${sector.count} CEP${sector.count > 1 ? "s" : ""}`;
 
+    const tooltipDir = lon > -46.65 ? "left" : "right";
+    const tooltipOffset = tooltipDir === "left" ? [-8, 0] : [8, 0];
+
     L.marker([lat, lon], { icon: pinIcon })
       .bindTooltip(
         `<div class="sector-label-title">${sector.label}</div><div class="sector-label-sub">${subLabel}</div>`,
-        { permanent: true, direction: "right", offset: [6, 0], className: "sector-label" }
+        { permanent: true, direction: tooltipDir, offset: tooltipOffset, className: "sector-label" }
       )
       .bindPopup(`<strong>${sector.label}</strong><br>${sector.prefixes.map(p => p + "-XXX").join(", ")}<br>${sector.count} CEP${sector.count > 1 ? "s" : ""} (${sector.pctRoute}%)`)
       .addTo(sectorsMapLayerGroup);
   }
 
-  if (sectors.length >= 2 && clusterPoints.length >= 3) {
-    const outerHull = computeConvexHull(clusterPoints);
-    L.polygon(outerHull, {
-      color: "#fda4af",
-      weight: 2,
-      dashArray: "6,6",
-      fillColor: "#fb7185",
-      fillOpacity: 0.06
-    }).addTo(sectorsMapLayerGroup);
+  if (placedCoords.length >= 2 && clusterPoints.length >= 3) {
+    let maxSpanKm = 0;
+    for (let i = 0; i < placedCoords.length; i++) {
+      for (let j = i + 1; j < placedCoords.length; j++) {
+        maxSpanKm = Math.max(maxSpanKm, haversineKm(placedCoords[i][0], placedCoords[i][1], placedCoords[j][0], placedCoords[j][1]));
+      }
+    }
+    if (maxSpanKm <= 16) {
+      const outerHull = computeConvexHull(clusterPoints);
+      L.polygon(outerHull, {
+        color: "#fda4af",
+        weight: 2,
+        dashArray: "6,6",
+        fillColor: "#fb7185",
+        fillOpacity: 0.06
+      }).addTo(sectorsMapLayerGroup);
+    }
   }
 
-  if (hubCoords && typeof hubCoords.lat === "number" && typeof hubCoords.lon === "number") {
+  if (hubCoords && isWithinGrandeSP(hubCoords.lat, hubCoords.lon)) {
     allBounds.push([hubCoords.lat, hubCoords.lon]);
     L.circleMarker([hubCoords.lat, hubCoords.lon], {
       radius: 7,
@@ -1140,7 +1179,7 @@ async function renderSectorsMap(results) {
   }
 
   if (!loadedCount) {
-    note.textContent = "Não foi possível obter coordenadas geográficas para os setores desta lista.";
+    note.textContent = "Não foi possível obter coordenadas válidas na Grande SP para os setores desta lista.";
     return;
   }
 
@@ -1152,11 +1191,11 @@ async function renderSectorsMap(results) {
       else if (b && b.isValid && b.isValid()) latLngBounds.extend(b);
     });
     if (latLngBounds.isValid()) {
-      sectorsMapInstance.fitBounds(latLngBounds, { padding: [36, 36], maxZoom: 15 });
+      sectorsMapInstance.fitBounds(latLngBounds, { padding: [42, 42], maxZoom: 15 });
     }
   }, 150);
 
-  note.textContent = `Exibindo ${loadedCount} de ${sectors.length} setor${sectors.length > 1 ? "es" : ""} contornado${sectors.length > 1 ? "s" : ""} no mapa.`;
+  note.textContent = `Exibindo ${loadedCount} de ${sectors.length} setor${sectors.length > 1 ? "es" : ""} contornado${sectors.length > 1 ? "s" : ""} na Grande SP.`;
 }
 
 function renderResults(results, validTotal, hub, autoFixes) {
