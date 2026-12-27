@@ -123,7 +123,44 @@
   .sectors-map-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
   .sectors-map-header h3 { font-size: 0.92rem; font-weight: 800; color: #111827; }
   .btn-sectors-map { background: #0f172a; color: #fff; font-size: 0.82rem; padding: 8px 12px; }
-  #sectorsMapBox { display: none; height: 320px; width: 100%; border-radius: 10px; overflow: hidden; border: 1px solid #1e293b; margin-top: 8px; }
+  #sectorsMapBox { display: none; height: 380px; width: 100%; border-radius: 10px; overflow: hidden; border: 1px solid #1e293b; margin-top: 8px; background: #1a2433; }
+  #sectorsMapBox .leaflet-tile-pane { filter: invert(100%) hue-rotate(190deg) brightness(0.78) contrast(0.95) saturate(1.15); }
+  .sector-pin {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: #fb7185;
+    border: 3px solid rgba(254, 205, 211, 0.85);
+    box-shadow: 0 0 12px rgba(251, 113, 133, 0.75);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .sector-pin::after {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #0f172a;
+  }
+  .sector-pin.is-risk {
+    background: #f43f5e;
+    box-shadow: 0 0 14px rgba(244, 63, 94, 0.9);
+  }
+  .sector-label.leaflet-tooltip {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    color: #f8fafc;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: 0;
+    margin-left: 8px;
+    text-shadow: 0 1px 4px rgba(0,0,0,0.95), 0 0 8px rgba(0,0,0,0.85);
+    pointer-events: none;
+  }
+  .sector-label.leaflet-tooltip::before { display: none; }
+  .sector-label-title { font-size: 0.86rem; font-weight: 800; line-height: 1.15; white-space: nowrap; }
+  .sector-label-sub { font-size: 0.72rem; font-weight: 600; color: #e2e8f0; line-height: 1.2; white-space: nowrap; }
   .sectors-map-note { font-size: 0.73rem; color: var(--muted); margin-top: 6px; display: none; }
 
   .route-all-box { background: #1e293b; color: #fff; border-radius: 12px; padding: 13px; margin-bottom: 12px; display: none; }
@@ -283,6 +320,7 @@ let sectorsMapLayerGroup = null;
 let latestMapResults = [];
 let sectorsMapOpen = false;
 const cepCache = JSON.parse(localStorage.getItem("shopee_cep_cache_v8") || "{}");
+const sectorGeoCache = {};
 
 window.addEventListener("DOMContentLoaded", () => {
   const savedHub = localStorage.getItem("shopee_hub_input");
@@ -871,7 +909,106 @@ function computeConvexHull(points) {
   return lower.concat(upper);
 }
 
-function renderSectorsMap(results) {
+async function fetchSectorBoundary(sector) {
+  const bairro = (sector.bairro || "").trim();
+  const cidade = (sector.cidade || "").trim();
+  const uf = (sector.uf || "").trim();
+  const firstPrefix = sector.prefixes && sector.prefixes[0] ? sector.prefixes[0] : "";
+  const key = `${bairro}|${cidade}|${uf}|${firstPrefix}`;
+  if (sectorGeoCache[key]) return sectorGeoCache[key];
+
+  const queries = [];
+  if (bairro && cidade && uf) queries.push(`${bairro}, ${cidade}, ${uf}, Brasil`);
+  if (bairro && cidade) queries.push(`${bairro}, ${cidade}`);
+  if (firstPrefix) queries.push(`CEP ${firstPrefix}-000, Brasil`);
+
+  let bestPoint = null;
+  for (const q of queries) {
+    try {
+      const url = `https://nominatim.openstreetmap.org/search?format=json&limit=3&polygon_geojson=1&countrycodes=br&q=${encodeURIComponent(q)}`;
+      const r = await fetch(url, { headers: { "Accept-Language": "pt-BR" } });
+      if (r.ok) {
+        const arr = await r.json();
+        if (arr && arr.length > 0) {
+          if (!bestPoint) {
+            bestPoint = { lat: parseFloat(arr[0].lat), lon: parseFloat(arr[0].lon), geojson: null };
+          }
+          const polyHit = arr.find(h => h.geojson && (h.geojson.type === "Polygon" || h.geojson.type === "MultiPolygon"));
+          if (polyHit) {
+            const res = { lat: parseFloat(polyHit.lat), lon: parseFloat(polyHit.lon), geojson: polyHit.geojson };
+            sectorGeoCache[key] = res;
+            return res;
+          }
+        }
+      }
+    } catch (e) {}
+  }
+
+  if (bestPoint) {
+    sectorGeoCache[key] = bestPoint;
+    return bestPoint;
+  }
+
+  if (typeof sector.lat === "number" && typeof sector.lon === "number") {
+    const res = { lat: sector.lat, lon: sector.lon, geojson: null };
+    sectorGeoCache[key] = res;
+    return res;
+  }
+
+  return null;
+}
+
+function buildOrganicSectorPolygon(lat, lon, seedStr, radiusScale = 1) {
+  let seed = 0;
+  for (let i = 0; i < seedStr.length; i++) seed = (seed * 31 + seedStr.charCodeAt(i)) % 997;
+  const pts = [];
+  const count = 16;
+  const baseRadiusLat = 0.0046 * radiusScale;
+  const baseRadiusLon = 0.0052 * radiusScale;
+  for (let i = 0; i < count; i++) {
+    const angle = (Math.PI * 2 * i) / count;
+    const wobble = 0.80 + 0.28 * Math.sin(angle * 3 + seed) + 0.12 * Math.cos(angle * 5 - seed);
+    pts.push([lat + Math.sin(angle) * baseRadiusLat * wobble, lon + Math.cos(angle) * baseRadiusLon * wobble]);
+  }
+  return pts;
+}
+
+function groupResultsIntoSectors(results) {
+  const map = {};
+  for (const item of results) {
+    const bairro = (item.info && item.info.bairro) ? item.info.bairro.trim() : "";
+    const cidade = (item.info && item.info.cidade) ? item.info.cidade.trim() : "";
+    const uf = (item.info && item.info.uf) ? item.info.uf.trim() : "";
+    const key = bairro ? `${normalizeStr(bairro)}|${normalizeStr(cidade)}` : `cep|${item.prefix}`;
+
+    if (!map[key]) {
+      map[key] = {
+        label: bairro || `Setor ${item.prefix}`,
+        bairro,
+        cidade,
+        uf,
+        count: 0,
+        pctRoute: 0,
+        prefixes: [],
+        isRisk: false,
+        lat: (item.info && typeof item.info.lat === "number") ? item.info.lat : null,
+        lon: (item.info && typeof item.info.lon === "number") ? item.info.lon : null
+      };
+    }
+
+    map[key].count += item.count;
+    map[key].pctRoute += Number(item.pctRoute) || 0;
+    if (!map[key].prefixes.includes(item.prefix)) map[key].prefixes.push(item.prefix);
+    if (item.risk && item.risk.level === "high") map[key].isRisk = true;
+    if (map[key].lat === null && item.info && typeof item.info.lat === "number") {
+      map[key].lat = item.info.lat;
+      map[key].lon = item.info.lon;
+    }
+  }
+  return Object.values(map).sort((a, b) => b.count - a.count);
+}
+
+async function renderSectorsMap(results) {
   const note = document.getElementById("sectorsMapNote");
   if (typeof L === "undefined") {
     note.textContent = "Mapa indisponível no momento (verifique a conexão com a internet).";
@@ -880,58 +1017,119 @@ function renderSectorsMap(results) {
 
   if (!sectorsMapInstance) {
     sectorsMapInstance = L.map("sectorsMapBox", { zoomControl: true });
-    L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
-      attribution: "&copy; OpenStreetMap &copy; CARTO",
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap",
       maxZoom: 19
     }).addTo(sectorsMapInstance);
     sectorsMapLayerGroup = L.layerGroup().addTo(sectorsMapInstance);
   }
 
   sectorsMapLayerGroup.clearLayers();
+  const sectors = groupResultsIntoSectors(results);
+  note.textContent = `Carregando contornos de ${sectors.length} setor${sectors.length > 1 ? "es" : ""}...`;
 
-  const validPoints = results.filter(r => r.info && typeof r.info.lat === "number" && typeof r.info.lon === "number" && !Number.isNaN(r.info.lat) && !Number.isNaN(r.info.lon));
-  if (!validPoints.length) {
-    note.textContent = "Não foi possível obter coordenadas geográficas para os setores desta lista.";
-    return;
+  setTimeout(() => sectorsMapInstance.invalidateSize(), 50);
+
+  const allBounds = [];
+  const placedCoords = [];
+  const clusterPoints = [];
+  let loadedCount = 0;
+
+  for (const sector of sectors) {
+    let boundary = null;
+    try {
+      boundary = await fetchSectorBoundary(sector);
+    } catch (e) {}
+
+    let lat = boundary && !Number.isNaN(boundary.lat) ? boundary.lat : sector.lat;
+    let lon = boundary && !Number.isNaN(boundary.lon) ? boundary.lon : sector.lon;
+    const geojson = boundary ? boundary.geojson : null;
+
+    if (lat === null || lon === null || Number.isNaN(lat) || Number.isNaN(lon)) continue;
+
+    let dupCount = 0;
+    for (const pc of placedCoords) {
+      if (Math.abs(pc[0] - lat) < 0.0014 && Math.abs(pc[1] - lon) < 0.0014) dupCount++;
+    }
+    if (dupCount > 0) {
+      const angle = (dupCount * 2.15) + 0.4;
+      lat += Math.sin(angle) * 0.0042;
+      lon += Math.cos(angle) * 0.0046;
+    }
+
+    placedCoords.push([lat, lon]);
+    allBounds.push([lat, lon]);
+    loadedCount++;
+
+    const strokeColor = sector.isRisk ? "#fb7185" : "#fda4af";
+    const fillColor = sector.isRisk ? "#f43f5e" : "#fb7185";
+
+    let drewRealPoly = false;
+    if (geojson && (geojson.type === "Polygon" || geojson.type === "MultiPolygon")) {
+      try {
+        const polyLayer = L.geoJSON(geojson, {
+          style: {
+            color: strokeColor,
+            weight: 2.5,
+            fillColor: fillColor,
+            fillOpacity: 0.24
+          }
+        }).addTo(sectorsMapLayerGroup);
+        const b = polyLayer.getBounds();
+        if (b && b.isValid()) {
+          allBounds.push(b);
+          clusterPoints.push([b.getNorth(), b.getWest()], [b.getNorth(), b.getEast()], [b.getSouth(), b.getWest()], [b.getSouth(), b.getEast()]);
+          drewRealPoly = true;
+        }
+      } catch (e) {}
+    }
+
+    if (!drewRealPoly) {
+      const pts = buildOrganicSectorPolygon(lat, lon, sector.label + sector.prefixes.join(""), sectors.length === 1 ? 1.25 : 1.0);
+      const polyLayer = L.polygon(pts, {
+        color: strokeColor,
+        weight: 2.5,
+        fillColor: fillColor,
+        fillOpacity: 0.22
+      }).addTo(sectorsMapLayerGroup);
+      allBounds.push(polyLayer.getBounds());
+      pts.forEach(p => clusterPoints.push(p));
+    }
+
+    const pinIcon = L.divIcon({
+      className: "",
+      html: `<div class="sector-pin${sector.isRisk ? " is-risk" : ""}"></div>`,
+      iconSize: [24, 24],
+      iconAnchor: [12, 12]
+    });
+
+    const prefixTxt = sector.prefixes.length === 1
+      ? `${sector.prefixes[0]}-XXX`
+      : `${sector.prefixes.length} prefixos`;
+    const subLabel = `${prefixTxt} • ${sector.count} CEP${sector.count > 1 ? "s" : ""}`;
+
+    L.marker([lat, lon], { icon: pinIcon })
+      .bindTooltip(
+        `<div class="sector-label-title">${sector.label}</div><div class="sector-label-sub">${subLabel}</div>`,
+        { permanent: true, direction: "right", offset: [6, 0], className: "sector-label" }
+      )
+      .bindPopup(`<strong>${sector.label}</strong><br>${sector.prefixes.map(p => p + "-XXX").join(", ")}<br>${sector.count} CEP${sector.count > 1 ? "s" : ""} (${sector.pctRoute}%)`)
+      .addTo(sectorsMapLayerGroup);
   }
 
-  const bounds = [];
-  const coordsList = [];
-
-  validPoints.forEach(item => {
-    const lat = item.info.lat;
-    const lon = item.info.lon;
-    coordsList.push([lat, lon]);
-    bounds.push([lat, lon]);
-
-    const isRisk = item.risk && item.risk.level === "high";
-    const color = isRisk ? "#ef4444" : "#fb7185";
-
-    L.circleMarker([lat, lon], {
-      radius: Math.min(18, Math.max(8, 7 + Math.sqrt(item.count) * 1.4)),
-      color: "#fecdd3",
-      weight: 2,
-      fillColor: color,
-      fillOpacity: 0.72
-    })
-      .bindPopup(`<strong>${item.prefix}-XXX</strong><br>${item.info.bairro || "Setor"}<br>${item.count} CEP${item.count > 1 ? "s" : ""} (${item.pctRoute}%)`)
-      .addTo(sectorsMapLayerGroup);
-  });
-
-  if (coordsList.length >= 3) {
-    const hull = computeConvexHull(coordsList);
-    L.polygon(hull, {
+  if (sectors.length >= 2 && clusterPoints.length >= 3) {
+    const outerHull = computeConvexHull(clusterPoints);
+    L.polygon(outerHull, {
       color: "#fda4af",
       weight: 2,
+      dashArray: "6,6",
       fillColor: "#fb7185",
-      fillOpacity: 0.16
+      fillOpacity: 0.06
     }).addTo(sectorsMapLayerGroup);
-  } else if (coordsList.length === 2) {
-    L.polyline(coordsList, { color: "#fda4af", weight: 2, dashArray: "6,6" }).addTo(sectorsMapLayerGroup);
   }
 
   if (hubCoords && typeof hubCoords.lat === "number" && typeof hubCoords.lon === "number") {
-    bounds.push([hubCoords.lat, hubCoords.lon]);
+    allBounds.push([hubCoords.lat, hubCoords.lon]);
     L.circleMarker([hubCoords.lat, hubCoords.lon], {
       radius: 7,
       color: "#ffffff",
@@ -941,19 +1139,24 @@ function renderSectorsMap(results) {
     }).bindPopup(`<strong>Hub:</strong> ${hubCoords.label}`).addTo(sectorsMapLayerGroup);
   }
 
+  if (!loadedCount) {
+    note.textContent = "Não foi possível obter coordenadas geográficas para os setores desta lista.";
+    return;
+  }
+
   setTimeout(() => {
     sectorsMapInstance.invalidateSize();
-    if (bounds.length === 1) {
-      sectorsMapInstance.setView(bounds[0], 14);
-    } else {
-      sectorsMapInstance.fitBounds(bounds, { padding: [28, 28] });
+    const latLngBounds = L.latLngBounds([]);
+    allBounds.forEach(b => {
+      if (Array.isArray(b)) latLngBounds.extend(b);
+      else if (b && b.isValid && b.isValid()) latLngBounds.extend(b);
+    });
+    if (latLngBounds.isValid()) {
+      sectorsMapInstance.fitBounds(latLngBounds, { padding: [36, 36], maxZoom: 15 });
     }
-  }, 60);
+  }, 150);
 
-  const missingCount = results.length - validPoints.length;
-  note.textContent = missingCount > 0
-    ? `Exibindo ${validPoints.length} de ${results.length} setores com coordenadas. Toque nos pinos para ver detalhes.`
-    : `Exibindo todos os ${validPoints.length} setores da lista. Toque nos pinos para ver detalhes.`;
+  note.textContent = `Exibindo ${loadedCount} de ${sectors.length} setor${sectors.length > 1 ? "es" : ""} contornado${sectors.length > 1 ? "s" : ""} no mapa.`;
 }
 
 function renderResults(results, validTotal, hub, autoFixes) {
